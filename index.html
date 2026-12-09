@@ -610,6 +610,10 @@ pt:{
  qrR3:"Formato de imagem que este navegador não sabe abrir. Converte para PDF, JPG ou PNG.",
  qrR4:"Páginas sem código QR: {p}. Se forem a continuação de uma fatura, está tudo bem.",
  qrSheet:"Faturas", qrSheetUn:"Avisos",
+ qrColNew:"Novo nome do ficheiro", qrZip:"Ficheiros renomeados (ZIP)",
+ qrHint2:"A última coluna propõe o novo nome de cada ficheiro: NIF do emitente - mês.ano - tipo - últimos 5 caracteres do n.º do documento - total. Acompanha o que corrigires nas células.",
+ qrZipWork:"A preparar o ZIP…", qrZipOk:"ZIP com {n} ficheiro(s): {s} com aviso no nome (QR ilegível, várias faturas ou dados em falta) e os restantes já com o nome novo.",
+ qrPfxBad:"QR ILEGÍVEL", qrPfxMulti:"VÁRIAS FATURAS", qrPfxInc:"DADOS INCOMPLETOS",
  qrSrc:"Tens documentos abertos na grelha. De onde queres ler as faturas?",
  qrSrcOpen:"Ler os {n} documento(s) abertos", qrSrcOpenS:"Usa as páginas que estão na grelha.",
  qrSrcPick:"Escolher outros ficheiros", qrSrcPickS:"PDF e imagens (JPG, PNG, WEBP…), quantos quiseres.",
@@ -663,6 +667,10 @@ en:{
  qrR3:"An image format this browser cannot open. Convert it to PDF, JPG or PNG.",
  qrR4:"Pages with no QR code: {p}. If they are the continuation of an invoice, all is well.",
  qrSheet:"Invoices", qrSheetUn:"Notices",
+ qrColNew:"New file name", qrZip:"Renamed files (ZIP)",
+ qrHint2:"The last column proposes a new name for each file: issuer tax number - month.year - type - last 5 characters of the document number - total. It follows whatever you correct in the cells.",
+ qrZipWork:"Preparing the ZIP…", qrZipOk:"ZIP with {n} file(s): {s} flagged in the name (QR unreadable, several invoices or missing data), the rest already with the new name.",
+ qrPfxBad:"QR UNREADABLE", qrPfxMulti:"SEVERAL INVOICES", qrPfxInc:"INCOMPLETE DATA",
  qrSrc:"You have documents open in the grid. Where should the invoices be read from?",
  qrSrcOpen:"Read the {n} open document(s)", qrSrcOpenS:"Uses the pages that are in the grid.",
  qrSrcPick:"Pick other files", qrSrcPickS:"PDF and images (JPG, PNG, WEBP…), as many as you like.",
@@ -715,6 +723,10 @@ es:{
  qrR3:"Formato de imagen que este navegador no sabe abrir. Conviértelo a PDF, JPG o PNG.",
  qrR4:"Páginas sin código QR: {p}. Si son la continuación de una factura, está todo bien.",
  qrSheet:"Facturas", qrSheetUn:"Avisos",
+ qrColNew:"Nuevo nombre del fichero", qrZip:"Ficheros renombrados (ZIP)",
+ qrHint2:"La última columna propone el nuevo nombre de cada fichero: NIF del emisor - mes.año - tipo - últimos 5 caracteres del n.º del documento - total. Sigue lo que corrijas en las celdas.",
+ qrZipWork:"Preparando el ZIP…", qrZipOk:"ZIP con {n} fichero(s): {s} con aviso en el nombre (QR ilegible, varias facturas o datos que faltan) y el resto ya con el nombre nuevo.",
+ qrPfxBad:"QR ILEGIBLE", qrPfxMulti:"VARIAS FACTURAS", qrPfxInc:"DATOS INCOMPLETOS",
  qrSrc:"Tienes documentos abiertos en la cuadrícula. ¿De dónde quieres leer las facturas?",
  qrSrcOpen:"Leer los {n} documento(s) abiertos", qrSrcOpenS:"Usa las páginas que están en la cuadrícula.",
  qrSrcPick:"Elegir otros ficheros", qrSrcPickS:"PDF e imágenes (JPG, PNG, WEBP…), los que quieras.",
@@ -2803,7 +2815,7 @@ async function qrOne(it, name, rows, un){
       const f = parseAtQr(txt); if(!f) continue;
       n++;
       if(seen.has(txt)) continue;      /* a mesma fatura impressa em várias páginas conta uma vez */
-      seen.add(txt); rows.push({ file:name, page:page, f:f, dup:-1 }); got++;
+      seen.add(txt); rows.push({ file:name, page:page, f:f, dup:-1, src:it }); got++;
     }
     return n;
   };
@@ -2853,8 +2865,10 @@ async function qrRun(items){
     const it = items[i], name = it.doc ? it.doc.name : it.name;
     progSet(i, items.length, tp("qrWork")+" "+name);
     await paint();
+    const un0 = un.length;
     try{ await qrOne(it, name, rows, un); }
     catch(e){ console.error(e); un.push({ file:name, page:"", why:"qrR2" }); }
+    for(let q=un0; q<un.length; q++) un[q].src = it;
   }
   progOff();
   qrPreview(rows, un, items.length);
@@ -2893,7 +2907,70 @@ function qrMarkDups(list){
     if(first.has(k)) r.dup = first.get(k); else { first.set(k,i); r.dup = -1; }
   });
 }
-function qrHeads(){ return [tp("qrColFile")].concat(QRCODES.map(qrLabel), [tp("qrColPage"), tp("qrColDup")]); }
+function qrHeads(){ return [tp("qrColFile")].concat(QRCODES.map(qrLabel), [tp("qrColPage"), tp("qrColDup"), tp("qrColNew")]); }
+
+/* novo nome: NIF emitente - mês.ano - tipo - 5 últimos caracteres do n.º (o que não for
+   dígito vira «.», e se faltarem caracteres põem-se zeros à frente) - total (vírgula decimal) */
+function qrNewName(f){
+  const cl = x=>String(x==null?"":x).trim().replace(/[\\\/:*?"<>|\u0000-\u001f]/g,".");
+  const A = cl(f.A), D = cl(f.D), G = String(f.G==null?"":f.G).trim();
+  const F = String(f.F==null?"":f.F).trim(), O = String(f.O==null?"":f.O).trim().replace(",",".");
+  if(!A || !D || !G || !/^\d{8}$/.test(F) || !/^-?\d+(\.\d+)?$/.test(O)) return "";
+  const mes = F.slice(4,6)+"."+F.slice(0,4);
+  const id = Array.from(G).slice(-5).map(c=>/[0-9]/.test(c)?c:".").join("").padStart(5,"0");
+  const tot = String(parseFloat(O)).replace(".",",");
+  return [A, mes, D, id, tot].join(" - ");
+}
+function qrExt(name){ const m = String(name||"").match(/\.[A-Za-z0-9]{1,5}$/); return m ? m[0].toLowerCase() : ""; }
+async function qrZip(k, un){
+  const porFich = new Map();
+  for(const r of k) porFich.set(r.src, (porFich.get(r.src)||0)+1);
+  const used = new Set(); const feitos = new Set();
+  let n = 0, aviso = 0;
+  const total = k.length + un.length;
+  progOn(tp("qrZipWork"));
+  const put = async (zip, src, base, marcado)=>{
+    const orig = src.doc ? src.doc.name : src.name;
+    const ext = qrExt(orig);
+    let name = base, i = 1;
+    while(used.has((name+ext).toLowerCase())){ i++; name = base+" ("+i+")"; }
+    used.add((name+ext).toLowerCase());
+    const bytes = src.doc ? src.doc.bytes : new Uint8Array(await src.arrayBuffer());
+    zip.file(name+ext, bytes);
+    n++; if(marcado) aviso++;
+    progSet(n, total, tp("qrZipWork"));
+    await yield_();
+  };
+  /* o que não se leu ou não dá nome completo leva o motivo à frente do nome original */
+  const semExt = nm=>String(nm||"").replace(/\.[A-Za-z0-9]{1,5}$/,"");
+  try{
+    const zip = new JSZip();
+    for(const r of k){
+      if(!r.src || feitos.has(r.src)) continue;
+      const orig = r.src.doc ? r.src.doc.name : r.src.name;
+      feitos.add(r.src);
+      if(porFich.get(r.src)>1){
+        await put(zip, r.src, tp("qrPfxMulti")+" - "+semExt(orig), true);
+        continue;
+      }
+      const nn = qrNewName(r.f);
+      if(nn) await put(zip, r.src, nn, false);
+      else await put(zip, r.src, tp("qrPfxInc")+" - "+semExt(orig), true);
+    }
+    for(const u of un){
+      if(u.why==="qrR4" || !u.src || feitos.has(u.src)) continue;
+      feitos.add(u.src);
+      const orig = u.src.doc ? u.src.doc.name : u.src.name;
+      await put(zip, u.src, tp("qrPfxBad")+" - "+semExt(orig), true);
+    }
+    if(!n){ progOff(); toast(tp("qrZipOk",{n:0,s:0}),"warn",9000); return; }
+    const blob = await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:3}});
+    const now = new Date(), p2 = x=>String(x).padStart(2,"0");
+    dl(blob, "faturas-renomeadas-"+now.getFullYear()+"-"+p2(now.getMonth()+1)+"-"+p2(now.getDate())+".zip");
+    toast(tp("qrZipOk",{n:n,s:aviso}),"ok",9000);
+  }catch(e){ console.error(e); toast(t("errBad",{f:"ZIP"}),"err"); }
+  progOff();
+}
 
 function qrPreview(rows, un, nFiles){
   const m = bigModal(t("qrT"), true);
@@ -2924,7 +3001,7 @@ function qrPreview(rows, un, nFiles){
     return;
   }
   const sum = el("div","note i");
-  const hint = el("div","hp", esc(tp("qrHint"))); hint.style.margin = "0 0 10px";
+  const hint = el("div","hp", esc(tp("qrHint")+" "+tp("qrHint2"))); hint.style.margin = "0 0 10px";
   const wrap = el("div","tbwrap");
   m.body.appendChild(sum); m.body.appendChild(hint); m.body.appendChild(wrap);
   function draw(){
@@ -2956,6 +3033,7 @@ function qrPreview(rows, un, nFiles){
         tr.style.background = "color-mix(in srgb,var(--err) 10%,transparent)";
       }
       cell(d, null);
+      cell(qrNewName(r.f), null);
       bd.appendChild(tr);
     });
     tb.appendChild(bd);
@@ -2964,6 +3042,7 @@ function qrPreview(rows, un, nFiles){
   draw();
   unTable();
   m.btn(t("cancel"),"g",m.close);
+  m.btn(t("qrZip"),"g", ()=>{ qrZip(kept(), un); });
   m.btn(t("pvExp"),"", ()=>{ const k = kept(); m.close(); qrExport(k, un); });
 }
 function qrExport(k, un){
@@ -2984,6 +3063,7 @@ function qrExport(k, un){
     }
     line.push(r.page ? r.page : null);
     line.push(r.dup>=0 ? tp("qrDupOf",{ n:r.dup+2, f:k[r.dup].file }) : null);
+    line.push(qrNewName(r.f) || null);
     aoa.push(line);
   }
   const ws = XLSX.utils.aoa_to_sheet(aoa, {cellDates:true, dateNF:"dd/mm/yyyy"});
@@ -2994,7 +3074,7 @@ function qrExport(k, un){
       if(cell && cell.t==="n") cell.z = "#,##0.00";
     }
   }
-  ws["!cols"] = [{wch:36}].concat(QRCODES.map(c=>({wch:(c==="G"||c==="H"||c==="S") ? 26 : 17})), [{wch:9},{wch:38}]);
+  ws["!cols"] = [{wch:36}].concat(QRCODES.map(c=>({wch:(c==="G"||c==="H"||c==="S") ? 26 : 17})), [{wch:9},{wch:38},{wch:44}]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, tp("qrSheet").slice(0,31));
   if(un.length){
