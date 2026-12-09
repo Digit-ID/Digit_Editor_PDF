@@ -61,6 +61,16 @@ pedidos, todos ao próprio site: o `index.html` e os 7 ficheiros de `vendor/`.
   mostrar quantas são — e é o **Guardar PDF** normal que as escreve no ficheiro.
   Também dá para descarregar só aquela página, já alterada.
 
+### Faturas → Excel pelo código QR
+* Lê o código QR de muitas faturas de uma vez — PDF ou imagem (JPG, PNG, WEBP…) — e
+  cria uma folha com uma fatura por linha: o nome do ficheiro e os 40 campos definidos
+  nas Especificações Técnicas da AT (Portaria n.º 195/2020).
+* Funciona com faturas digitalizadas: ler um QR é descodificar uma imagem, não é OCR.
+* As faturas repetidas (mesmo emitente e mesmo ATCUD) ficam assinaladas na última coluna.
+* O que não se conseguiu ler aparece numa segunda folha, «Avisos», com o motivo.
+* Precisa do ficheiro `vendor/jsQR.js` (jsQR 1.4.0, Apache-2.0), guardado no site como
+  as outras bibliotecas. O QR não traz o nome do fornecedor nem as linhas da fatura.
+
 ### Conversões
 * **PDF → Excel** — extrai o texto com as posições reais e deteta as colunas pelas
   coordenadas. Antes de exportar mostra uma pré-visualização **editável**: dá para
