@@ -68,6 +68,14 @@ pedidos, todos ao próprio site: o `index.html` e os 7 ficheiros de `vendor/`.
 * Funciona com faturas digitalizadas: ler um QR é descodificar uma imagem, não é OCR.
 * As faturas repetidas (mesmo emitente e mesmo ATCUD) ficam assinaladas na última coluna.
 * O que não se conseguiu ler aparece numa segunda folha, «Avisos», com o motivo.
+* Propõe um **novo nome** para cada ficheiro, no modelo
+  `NIF do emitente - mês.ano - tipo - últimos 5 caracteres do n.º do documento - total`
+  (por exemplo `501476180 - 09.2026 - FT - 50185 - 48,8`): o que não for dígito nos 5
+  caracteres vira «.» e, se faltarem, põem-se zeros à frente. A proposta aparece numa
+  coluna da pré-visualização e do Excel, e o botão «Ficheiros renomeados (ZIP)» descarrega
+  cópias dos originais já com o nome novo (os originais não se alteram). Nada fica de fora: os
+  ficheiros sem QR legível saem com «QR ILEGÍVEL - » à frente do nome original, e os que
+  têm várias faturas ou dados em falta com «VÁRIAS FATURAS - » ou «DADOS INCOMPLETOS - ».
 * Precisa do ficheiro `vendor/jsQR.js` (jsQR 1.4.0, Apache-2.0), guardado no site como
   as outras bibliotecas. O QR não traz o nome do fornecedor nem as linhas da fatura.
 
@@ -84,8 +92,11 @@ pedidos, todos ao próprio site: o `index.html` e os 7 ficheiros de `vendor/`.
 * **Word → PDF** — parágrafos, títulos, listas, negrito, itálico e tabelas simples.
 
 ### Utilidades
-* **Comprimir (forte)** — converte cada página em imagem JPEG, com controlo de
-  qualidade e resolução, e mostra o tamanho antes e depois. Avisa em letra bem visível
+* **Comprimir (forte)** — converte cada página em imagem e mostra o tamanho antes e
+  depois. Dois modos: **preto e branco** (300 ppp com compressão fax CCITT G4, o mais
+  leve para documentos de texto, tabelas e declarações: um PDF de 9,4 MB ficou em
+  2,7 MB; cores e cinzentos perdem-se) e **cor (JPEG)**, com controlo de qualidade e
+  resolução. Avisa em letra bem visível
   que o resultado deixa de ter texto; se o ficheiro ficar maior do que o original,
   diz-o e recomenda ficar com o original.
 * **Marca de água** — texto em diagonal, com tamanho, opacidade, inclinação e cor.
@@ -139,6 +150,8 @@ vendor/jszip.min.js            jszip     3.10.1      (ZIP das divisões)
 vendor/xlsx.full.min.js        xlsx      0.18.5      (ler e escrever Excel/CSV)
 vendor/mammoth.browser.min.js  mammoth   1.6.0       (ler .docx)
 vendor/docx.iife.js            docx      8.5.0       (escrever .docx)
+vendor/jsQR.js                 jsQR      1.4.0       (ler códigos QR)
+vendor/instrument-sans-*.woff2 Instrument Sans (tipo de letra, OFL; licença em vendor/OFL.txt)
 ```
 
 Versões fixas, servidas localmente. Nenhuma é carregada de CDN.
@@ -156,9 +169,18 @@ corre mais devagar, na linha principal.
 
 ## Interface
 
-Três idiomas: português, inglês e espanhol, com tudo traduzido — incluindo as
-mensagens de erro. Dois temas, claro e escuro. Desenho pensado também para telemóvel,
-com barra de ações fixa em baixo e alvos de toque de 40 a 46 px.
+Organizada por tarefas. À esquerda, uma barra lateral sempre visível com tudo o que a
+ferramenta faz, agrupado em **Páginas**, **Converter**, **Faturas** e **Reduzir e marcar**;
+as ferramentas que precisam de um PDF pedem-no logo, se ainda não houver nenhum aberto.
+Ao centro, a folha onde se largam os ficheiros e, depois, a grelha de páginas. As ações
+sobre as páginas selecionadas (rodar, mover, duplicar, extrair, eliminar) aparecem numa
+barra flutuante só quando há páginas selecionadas.
+
+Tipo de letra: **Instrument Sans** (SIL Open Font License), guardado em `vendor/`
+como as bibliotecas, sem nada carregado de fora. Três idiomas: português, inglês e
+espanhol, com tudo traduzido — incluindo as mensagens de erro. Dois temas, claro e
+escuro. No telemóvel a lista de tarefas aparece no ecrã inicial, há uma barra de ações
+fixa em baixo e alvos de toque de 40 a 46 px.
 
 ---
 
