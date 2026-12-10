@@ -78,6 +78,12 @@ pedidos, todos ao próprio site: o `index.html` e os 7 ficheiros de `vendor/`.
   têm várias faturas ou dados em falta com «VÁRIAS FATURAS - » ou «DADOS INCOMPLETOS - ».
 * Precisa do ficheiro `vendor/jsQR.js` (jsQR 1.4.0, Apache-2.0), guardado no site como
   as outras bibliotecas. O QR não traz o nome do fornecedor nem as linhas da fatura.
+* A folha de Excel vem **agrupada por espaço fiscal** (Continente, Madeira e Açores),
+  com cabeçalhos em linguagem normal em vez dos códigos do QR, cores por região, moeda e
+  data formatadas, painel fixo e filtro. Traz ainda uma folha **Legenda** que explica os
+  três espaços fiscais e o que é cada campo. O ficheiro .xlsx é construído à mão em OOXML
+  e empacotado com o JSZip (já usado nas divisões), para ter cores e formato sem depender
+  de bibliotecas que não os gravam.
 
 ### Conversões
 * **PDF → Excel** — extrai o texto com as posições reais e deteta as colunas pelas

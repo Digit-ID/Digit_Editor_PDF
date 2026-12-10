@@ -3327,56 +3327,270 @@ function qrPreview(rows, un, nFiles){
   }
   draw();
   unTable();
-  m.btn(t("cancel"),"g",m.close);
   m.btn(t("qrZip"),"g", ()=>{ qrZip(kept(), un); });
-  m.btn(t("pvExp"),"", ()=>{ const k = kept(); m.close(); qrExport(k, un); });
+  m.btn(t("pvExp"),"", ()=>{ qrExport(kept(), un); });
 }
-function qrExport(k, un){
-  qrMarkDups(k);
-  const aoa = [qrHeads()];
-  for(const r of k){
-    const line = [r.file];
-    for(const c of QRCODES){
-      const v = String(r.f[c]==null ? "" : r.f[c]).trim();
-      if(!v){ line.push(null); continue; }
-      if(QRMONEY.has(c) && /^-?\d+(\.\d+)?$/.test(v)){ line.push(parseFloat(v)); continue; }
-      if(c==="F" && /^\d{8}$/.test(v)){
-        const y = +v.slice(0,4), mo = +v.slice(4,6), d = +v.slice(6,8);
-        const dt = new Date(y, mo-1, d);
-        if(dt.getMonth()===mo-1 && dt.getDate()===d){ line.push(dt); continue; }
+/* ---------------- 35b. Excel das faturas, agrupado por espaço fiscal ----------------
+   Construído à mão em OOXML e empacotado com o JSZip (que já viajava para as divisões),
+   para poder ter cores, bandas por região, bordes, painel fixo e formato de moeda — coisas
+   que o escritor livre do xlsx.js não grava. Nada sai do dispositivo. */
+const QRX = {
+ pt:{ sheet:"Faturas", legend:"Legenda", notices:"Avisos",
+   bands:{doc:"Documento", con:"Continente  ·  PT", mad:"Madeira  ·  PT-MA", aco:"Açores  ·  PT-AC", tot:"Totais e outros", val:"Validação", obs:"Observações"},
+   reg:["Espaço fiscal","Base isenta","Base reduzida","IVA reduzida","Base intermédia","IVA intermédia","Base normal","IVA normal"],
+   doc:["Ficheiro","NIF emitente","NIF adquirente","País","Tipo doc.","Estado","Data","Identificação","ATCUD"],
+   tot:["Não sujeito a IVA","Imposto do Selo","Total de impostos","Total do documento","Retenções"],
+   val:["Hash","N.º certificado"],
+   obs:["Outras informações","Página","Duplicada de","Novo nome do ficheiro"],
+   nwhy:"Motivo",
+   leg:{ title:"Como ler esta folha",
+     intro:"O código QR das faturas portuguesas separa os valores por espaço fiscal. Portugal tem três: Continente, Madeira e Açores. Por isso a folha tem três blocos de colunas, com os mesmos campos em cada um. Numa fatura normal só um bloco vem preenchido — quase sempre o Continente; os outros ficam vazios.",
+     h1:["Espaço fiscal","Código","Quando aparece"],
+     rows1:[["Continente","PT","Operações no território continental."],["Madeira","PT-MA","Operações na Região Autónoma da Madeira."],["Açores","PT-AC","Operações na Região Autónoma dos Açores."]],
+     h2:["Campo de cada bloco","O que significa"],
+     rows2:[["Espaço fiscal","Código da região (PT, PT-MA ou PT-AC)."],["Base isenta","Valor das operações isentas de IVA."],["Base / IVA reduzida","Base e imposto à taxa reduzida."],["Base / IVA intermédia","Base e imposto à taxa intermédia."],["Base / IVA normal","Base e imposto à taxa normal."]],
+     foot:"As taxas de IVA são diferentes em cada região. «Total do documento» é o valor final da fatura. Se uma coluna estiver vazia, é porque a fatura não tem valores nessa região ou nessa taxa." } },
+ en:{ sheet:"Invoices", legend:"Key", notices:"Notices",
+   bands:{doc:"Document", con:"Mainland  ·  PT", mad:"Madeira  ·  PT-MA", aco:"Azores  ·  PT-AC", tot:"Totals & others", val:"Validation", obs:"Notes"},
+   reg:["Tax region","Exempt base","Reduced base","Reduced VAT","Interm. base","Interm. VAT","Standard base","Standard VAT"],
+   doc:["File","Issuer NIF","Buyer NIF","Country","Doc type","Status","Date","Identification","ATCUD"],
+   tot:["Not subject to VAT","Stamp duty","Total taxes","Document total","Withholding"],
+   val:["Hash","Certificate no."],
+   obs:["Other information","Page","Duplicate of","New file name"],
+   nwhy:"Reason",
+   leg:{ title:"How to read this sheet",
+     intro:"The QR code on Portuguese invoices splits the amounts by tax region. Portugal has three: Mainland, Madeira and Azores. That is why the sheet has three blocks of columns, each with the same fields. On a normal invoice only one block is filled in — almost always Mainland; the others stay empty.",
+     h1:["Tax region","Code","When it appears"],
+     rows1:[["Mainland","PT","Operations in mainland Portugal."],["Madeira","PT-MA","Operations in the Autonomous Region of Madeira."],["Azores","PT-AC","Operations in the Autonomous Region of the Azores."]],
+     h2:["Field in each block","What it means"],
+     rows2:[["Tax region","Region code (PT, PT-MA or PT-AC)."],["Exempt base","Amount of VAT-exempt operations."],["Reduced base / VAT","Base and tax at the reduced rate."],["Interm. base / VAT","Base and tax at the intermediate rate."],["Standard base / VAT","Base and tax at the standard rate."]],
+     foot:"VAT rates differ by region. “Document total” is the final amount of the invoice. An empty column means the invoice has no amounts in that region or at that rate." } },
+ es:{ sheet:"Facturas", legend:"Leyenda", notices:"Avisos",
+   bands:{doc:"Documento", con:"Continente  ·  PT", mad:"Madeira  ·  PT-MA", aco:"Azores  ·  PT-AC", tot:"Totales y otros", val:"Validación", obs:"Observaciones"},
+   reg:["Espacio fiscal","Base exenta","Base reducida","IVA reducida","Base intermedia","IVA intermedia","Base normal","IVA normal"],
+   doc:["Fichero","NIF emisor","NIF adquirente","País","Tipo doc.","Estado","Fecha","Identificación","ATCUD"],
+   tot:["No sujeto a IVA","Impuesto de sello","Total de impuestos","Total del documento","Retenciones"],
+   val:["Hash","N.º certificado"],
+   obs:["Otras informaciones","Página","Duplicada de","Nuevo nombre del fichero"],
+   nwhy:"Motivo",
+   leg:{ title:"Cómo leer esta hoja",
+     intro:"El código QR de las facturas portuguesas separa los importes por espacio fiscal. Portugal tiene tres: Continente, Madeira y Azores. Por eso la hoja tiene tres bloques de columnas, con los mismos campos en cada uno. En una factura normal solo un bloque viene relleno —casi siempre el Continente—; los demás quedan vacíos.",
+     h1:["Espacio fiscal","Código","Cuándo aparece"],
+     rows1:[["Continente","PT","Operaciones en el territorio continental."],["Madeira","PT-MA","Operaciones en la Región Autónoma de Madeira."],["Azores","PT-AC","Operaciones en la Región Autónoma de las Azores."]],
+     h2:["Campo de cada bloque","Qué significa"],
+     rows2:[["Espacio fiscal","Código de la región (PT, PT-MA o PT-AC)."],["Base exenta","Importe de las operaciones exentas de IVA."],["Base / IVA reducida","Base e impuesto al tipo reducido."],["Base / IVA intermedia","Base e impuesto al tipo intermedio."],["Base / IVA normal","Base e impuesto al tipo normal."]],
+     foot:"Los tipos de IVA son distintos en cada región. «Total del documento» es el importe final de la factura. Una columna vacía significa que la factura no tiene importes en esa región o en ese tipo." } }
+};
+const QX_BANDS=[
+ {k:'doc', band:'1F3A5F', sub:'E1E7EF'},
+ {k:'con', band:'1C5FD4', sub:'DCE8FB'},
+ {k:'mad', band:'1F7A4D', sub:'DDEFE4'},
+ {k:'aco', band:'A8670E', sub:'FBECD6'},
+ {k:'tot', band:'4B3B8F', sub:'E7E2F4'},
+ {k:'val', band:'566270', sub:'E9ECF0'},
+ {k:'obs', band:'0E6E6E', sub:'DEEFEF'}
+];
+function qxCol(n){ let s=''; n++; while(n){ const m=(n-1)%26; s=String.fromCharCode(65+m)+s; n=(n-m-1)/26; } return s; }
+function qxSerial(d){ return Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(1899,11,30))/864e5); }
+function qxEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function qxStyles(){
+  const fonts=[
+   '<font><sz val="11"/><name val="Calibri"/></font>',
+   '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>',
+   '<font><b/><sz val="11"/><color rgb="FF1A2430"/><name val="Calibri"/></font>',
+   '<font><b/><sz val="16"/><color rgb="FF15202C"/><name val="Calibri"/></font>'
+  ];
+  const fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>'];
+  const fi={};
+  for(const b of QX_BANDS){ fi['b_'+b.k]=fills.length; fills.push(`<fill><patternFill patternType="solid"><fgColor rgb="FF${b.band}"/></patternFill></fill>`);
+    fi['s_'+b.k]=fills.length; fills.push(`<fill><patternFill patternType="solid"><fgColor rgb="FF${b.sub}"/></patternFill></fill>`); }
+  fi.red=fills.length; fills.push('<fill><patternFill patternType="solid"><fgColor rgb="FFF7DCD8"/></patternFill></fill>');
+  fi.head=fills.length; fills.push('<fill><patternFill patternType="solid"><fgColor rgb="FF1F3A5F"/></patternFill></fill>');
+  fi.soft=fills.length; fills.push('<fill><patternFill patternType="solid"><fgColor rgb="FFF1F4F8"/></patternFill></fill>');
+  const thin='<left style="thin"><color rgb="FFC7CED6"/></left><right style="thin"><color rgb="FFC7CED6"/></right><top style="thin"><color rgb="FFC7CED6"/></top><bottom style="thin"><color rgb="FFC7CED6"/></bottom>';
+  const borders=['<border><left/><right/><top/><bottom/><diagonal/></border>',`<border>${thin}<diagonal/></border>`];
+  const nf=[['164','dd/mm/yyyy'],['165','0.00']];
+  const xfs=[]; const X=o=>{xfs.push(o);return xfs.length-1;};
+  const alC='<alignment horizontal="center" vertical="center" wrapText="1"/>';
+  const S={};
+  S.def=X({f:0,fl:0,b:0,n:0});
+  for(const b of QX_BANDS) S['band_'+b.k]=X({f:1,fl:fi['b_'+b.k],b:1,n:0,al:alC});
+  for(const b of QX_BANDS) S['sub_'+b.k]=X({f:2,fl:fi['s_'+b.k],b:1,n:0,al:alC});
+  S.text=X({f:0,fl:0,b:1,n:0,al:'<alignment vertical="center"/>'});
+  S.center=X({f:0,fl:0,b:1,n:0,al:'<alignment horizontal="center" vertical="center"/>'});
+  S.money=X({f:0,fl:0,b:1,n:165,al:'<alignment horizontal="right" vertical="center"/>'});
+  S.date=X({f:0,fl:0,b:1,n:164,al:'<alignment horizontal="center" vertical="center"/>'});
+  S.dup=X({f:0,fl:fi.red,b:1,n:0,al:'<alignment vertical="center" wrapText="1"/>'});
+  S.legT=X({f:3,fl:0,b:0,n:0,al:'<alignment vertical="center"/>'});
+  S.legB=X({f:0,fl:0,b:0,n:0,al:'<alignment vertical="top" wrapText="1"/>'});
+  S.legTh=X({f:1,fl:fi.head,b:1,n:0,al:'<alignment horizontal="left" vertical="center"/>'});
+  S.legTd=X({f:0,fl:fi.soft,b:1,n:0,al:'<alignment vertical="top" wrapText="1"/>'});
+  S.legCode=X({f:2,fl:fi.soft,b:1,n:0,al:'<alignment horizontal="center" vertical="center"/>'});
+  const xml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="${nf.length}">${nf.map(n=>`<numFmt numFmtId="${n[0]}" formatCode="${qxEsc(n[1])}"/>`).join('')}</numFmts>
+<fonts count="${fonts.length}">${fonts.join('')}</fonts>
+<fills count="${fills.length}">${fills.join('')}</fills>
+<borders count="${borders.length}">${borders.join('')}</borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="${xfs.length}">${xfs.map(o=>`<xf numFmtId="${o.n}" fontId="${o.f}" fillId="${o.fl}" borderId="${o.b}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1" applyNumberFormat="1">${o.al||''}</xf>`).join('')}</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+  return {xml, S};
+}
+function qxCell(ref,c){
+  if(!c || c.v===''||c.v==null) return `<c r="${ref}" s="${c?c.s:0}"/>`;
+  if(c.t==='n') return Number.isFinite(c.v) ? `<c r="${ref}" s="${c.s}"><v>${c.v}</v></c>` : `<c r="${ref}" s="${c.s}"/>`;
+  if(c.t==='d') return `<c r="${ref}" s="${c.s}"><v>${qxSerial(c.v)}</v></c>`;
+  return `<c r="${ref}" s="${c.s}" t="inlineStr"><is><t xml:space="preserve">${qxEsc(c.v)}</t></is></c>`;
+}
+function qxRow(r, cells){ let s=`<row r="${r}">`; for(const c of cells){ s+=qxCell(c.ref,c); } return s+'</row>'; }
+
+/* devolve um Blob .xlsx com a folha Faturas (agrupada), a Legenda e, se houver, os Avisos */
+async function qrBuildXlsx(k, un){
+  const L = QRX[LANG] || QRX.pt;
+  const st = qxStyles(), S = st.S;
+  /* plano das colunas */
+  const cols=[]; const add=(code,grp,kind,w)=>cols.push({code,grp,kind,w});
+  add('file','doc','text',34); add('A','doc','center',14); add('B','doc','center',14);
+  add('C','doc','center',8); add('D','doc','center',9); add('E','doc','center',8);
+  add('F','doc','date',12); add('G','doc','text',20); add('H','doc','text',20);
+  for(const [g,gk] of [['con','I'],['mad','J'],['aco','K']]) for(let i=1;i<=8;i++) add(gk+i,g,i===1?'center':'money',i===1?12:13);
+  add('L','tot','money',15); add('M','tot','money',15); add('N','tot','money',15); add('O','tot','money',16); add('P','tot','money',14);
+  add('Q','val','center',10); add('R','val','center',13);
+  add('S','obs','text',24); add('page','obs','center',8); add('dup','obs','dup',26); add('newname','obs','text',40);
+  /* sub-cabeçalhos por coluna */
+  const subLabel={}; L.doc.forEach((x,i)=>subLabel[['file','A','B','C','D','E','F','G','H'][i]]=x);
+  for(const gk of ['I','J','K']) for(let i=1;i<=8;i++) subLabel[gk+i]=L.reg[i-1];
+  ['L','M','N','O','P'].forEach((c,i)=>subLabel[c]=L.tot[i]);
+  ['Q','R'].forEach((c,i)=>subLabel[c]=L.val[i]);
+  ['S','page','dup','newname'].forEach((c,i)=>subLabel[c]=L.obs[i]);
+
+  /* linha 1 (bandas) e 2 (sub-cabeçalhos) */
+  const merges=[]; const r1=[], r2=[];
+  let i=0;
+  while(i<cols.length){ let j=i; while(j<cols.length && cols[j].grp===cols[i].grp) j++;
+    const g=cols[i].grp;
+    r1.push({ref:qxCol(i)+'1', v:L.bands[g], t:'s', s:S['band_'+g]});
+    for(let c=i+1;c<j;c++) r1.push({ref:qxCol(c)+'1', v:'', s:S['band_'+g]});
+    if(j-i>1) merges.push(qxCol(i)+'1:'+qxCol(j-1)+'1');
+    for(let c=i;c<j;c++) r2.push({ref:qxCol(c)+'2', v:subLabel[cols[c].code], t:'s', s:S['sub_'+g]});
+    i=j;
+  }
+  let body = `<row r="1" ht="22" customHeight="1">${r1.map(c=>qxCell(c.ref,c)).join('')}</row>`
+           + `<row r="2" ht="30" customHeight="1">${r2.map(c=>qxCell(c.ref,c)).join('')}</row>`;
+  /* dados */
+  k.forEach((r,ri)=>{
+    const R=ri+3; const cells=[];
+    cols.forEach((cd,c)=>{
+      const ref=qxCol(c)+R; let cell;
+      if(cd.code==='file') cell={ref,v:r.file||'',t:'s',s:S.text};
+      else if(cd.code==='page') cell={ref,v:r.page==null?'':String(r.page),t:'s',s:S.center};
+      else if(cd.code==='dup'){ const d = r.dup>=0 ? tp("qrDupOf",{n:r.dup+2,f:k[r.dup].file}) : ''; cell={ref,v:d,t:'s',s:d?S.dup:S.text}; }
+      else if(cd.code==='newname') cell={ref,v:qrNewName(r.f)||'',t:'s',s:S.text};
+      else {
+        const raw = String(r.f[cd.code]==null?'':r.f[cd.code]).trim();
+        if(!raw) cell={ref,v:'',s:(cd.kind==='money'?S.money:cd.kind==='date'?S.date:cd.kind==='center'?S.center:S.text)};
+        else if(cd.kind==='money' && /^-?\d+(\.\d+)?$/.test(raw)) cell={ref,v:parseFloat(raw),t:'n',s:S.money};
+        else if(cd.kind==='date' && /^\d{8}$/.test(raw)){ const y=+raw.slice(0,4),mo=+raw.slice(4,6),da=+raw.slice(6,8),dt=new Date(y,mo-1,da);
+          cell=(dt.getMonth()===mo-1&&dt.getDate()===da)?{ref,v:dt,t:'d',s:S.date}:{ref,v:raw,t:'s',s:S.date}; }
+        else cell={ref,v:raw,t:'s',s:(cd.kind==='center'?S.center:S.text)};
       }
-      line.push(v);
-    }
-    line.push(r.page ? r.page : null);
-    line.push(r.dup>=0 ? tp("qrDupOf",{ n:r.dup+2, f:k[r.dup].file }) : null);
-    line.push(qrNewName(r.f) || null);
-    aoa.push(line);
+      cells.push(cell);
+    });
+    body += qxRow(R, cells);
+  });
+  const lastCol=qxCol(cols.length-1), lastRow=k.length+2;
+  const colsXml='<cols>'+cols.map((c,idx)=>`<col min="${idx+1}" max="${idx+1}" width="${c.w}" customWidth="1"/>`).join('')+'</cols>';
+  const mergeXml=merges.length?`<mergeCells count="${merges.length}">${merges.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells>`:'';
+  const sheet1=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane xSplit="1" ySplit="2" topLeftCell="B3" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>
+<sheetFormatPr defaultRowHeight="15"/>
+${colsXml}
+<sheetData>${body}</sheetData>
+${mergeXml}
+<autoFilter ref="A2:${lastCol}${lastRow}"/>
+</worksheet>`;
+
+  /* folha Legenda */
+  const lg=L.leg; const lr=[]; let rn=0;
+  const row=(cells)=>{ rn++; return cells.map((c,ci)=>({ref:qxCol(ci)+rn, v:c.v, t:c.t, s:c.s})); };
+  const push=(cells,ht)=>{ const cs=row(cells); lr.push(`<row r="${rn}"${ht?` ht="${ht}" customHeight="1"`:''}>${cs.map(c=>qxCell(c.ref,c)).join('')}</row>`); };
+  push([{v:lg.title,t:'s',s:S.legT}],26);
+  push([{v:lg.intro,t:'s',s:S.legB}],64);
+  push([{v:'',s:S.def}]);
+  push(lg.h1.map(x=>({v:x,t:'s',s:S.legTh})));
+  for(const rr of lg.rows1) push([{v:rr[0],t:'s',s:S.legCode},{v:rr[1],t:'s',s:S.legCode},{v:rr[2],t:'s',s:S.legTd}]);
+  push([{v:'',s:S.def}]);
+  push(lg.h2.map(x=>({v:x,t:'s',s:S.legTh})));
+  for(const rr of lg.rows2) push([{v:rr[0],t:'s',s:S.legCode},{v:rr[1],t:'s',s:S.legTd}]);
+  push([{v:'',s:S.def}]);
+  push([{v:lg.foot,t:'s',s:S.legB}],56);
+  const legMerges=['A1:C1','A2:C2','A'+rn+':C'+rn];
+  const legend=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews>
+<cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="2" width="48" customWidth="1"/><col min="3" max="3" width="42" customWidth="1"/></cols>
+<sheetData>${lr.join('')}</sheetData>
+<mergeCells count="${legMerges.length}">${legMerges.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells>
+</worksheet>`;
+
+  /* folha Avisos (opcional) */
+  let sheet3='', wbSheets=`<sheet name="${qxEsc(L.sheet).slice(0,31)}" sheetId="1" r:id="rId1"/><sheet name="${qxEsc(L.legend).slice(0,31)}" sheetId="2" r:id="rId2"/>`;
+  let rels=`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rIdS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`;
+  let ctOverride=`<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`;
+  if(un && un.length){
+    const a=[]; let n=0;
+    const prow=cells=>{ n++; a.push(qxRow(n, cells.map((c,ci)=>({ref:qxCol(ci)+n,v:c.v,t:'s',s:c.s})))); };
+    prow([{v:L.doc[0],s:S.legTh},{v:L.nwhy,s:S.legTh}]);
+    for(const u of un) prow([{v:u.file,s:S.legTd},{v:tp(u.why,{p:u.page}),s:S.legTd}]);
+    sheet3=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews>
+<cols><col min="1" max="1" width="40" customWidth="1"/><col min="2" max="2" width="80" customWidth="1"/></cols>
+<sheetData>${a.join('')}</sheetData>
+</worksheet>`;
+    wbSheets+=`<sheet name="${qxEsc(L.notices).slice(0,31)}" sheetId="3" r:id="rId3"/>`;
+    rels+=`<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>`;
+    ctOverride+=`<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`;
   }
-  const ws = XLSX.utils.aoa_to_sheet(aoa, {cellDates:true, dateNF:"dd/mm/yyyy"});
-  for(let ri=1; ri<aoa.length; ri++){
-    for(let ci=0; ci<QRCODES.length; ci++){
-      if(!QRMONEY.has(QRCODES[ci])) continue;
-      const cell = ws[XLSX.utils.encode_cell({r:ri, c:ci+1})];
-      if(cell && cell.t==="n") cell.z = "#,##0.00";
-    }
-  }
-  ws["!cols"] = [{wch:36}].concat(QRCODES.map(c=>({wch:(c==="G"||c==="H"||c==="S") ? 26 : 17})), [{wch:9},{wch:38},{wch:44}]);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, tp("qrSheet").slice(0,31));
-  if(un.length){
-    const a2 = [[tp("qrColFile"), tp("qrColWhy")]];
-    for(const u of un) a2.push([u.file, tp(u.why,{p:u.page})]);
-    const w2 = XLSX.utils.aoa_to_sheet(a2);
-    w2["!cols"] = [{wch:40},{wch:90}];
-    XLSX.utils.book_append_sheet(wb, w2, tp("qrSheetUn").slice(0,31));
-  }
-  const out = XLSX.write(wb, {bookType:"xlsx", type:"array", cellDates:true});
-  const now = new Date(), p2 = n=>String(n).padStart(2,"0");
-  const name = "faturas-qr-"+now.getFullYear()+"-"+p2(now.getMonth()+1)+"-"+p2(now.getDate())+".xlsx";
-  dl(new Blob([out],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}), name);
-  toast(t("okConv",{f:name}),"ok");
+  const zip=new JSZip();
+  zip.file('[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+${ctOverride}
+<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>`);
+  zip.folder('_rels').file('.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
+  const xl=zip.folder('xl');
+  xl.file('workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${wbSheets}</sheets></workbook>`);
+  xl.folder('_rels').file('workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}</Relationships>`);
+  xl.file('styles.xml', st.xml);
+  const wsf=xl.folder('worksheets');
+  wsf.file('sheet1.xml', sheet1);
+  wsf.file('sheet2.xml', legend);
+  if(sheet3) wsf.file('sheet3.xml', sheet3);
+  return zip.generateAsync({type:'blob', mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', compression:'DEFLATE'});
 }
 
+async function qrExport(k, un){
+  qrMarkDups(k);
+  progOn(t("pvExp"));
+  try{
+    const blob = await qrBuildXlsx(k, un);
+    const now = new Date(), p2 = n=>String(n).padStart(2,"0");
+    const name = "faturas-qr-"+now.getFullYear()+"-"+p2(now.getMonth()+1)+"-"+p2(now.getDate())+".xlsx";
+    dl(blob, name);
+    toast(t("okConv",{f:name}),"ok");
+  }catch(e){ console.error(e); toast(t("errBad",{f:"Excel"}),"err"); }
+  progOff();
+}
 /* ---------------- 36. registo de ferramentas ---------------- */
 TOOLS.push(
   { title:"tXls", sub:"tXlsS", icon:IC.sheet,    run:pdfToXlsx },
