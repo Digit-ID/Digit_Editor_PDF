@@ -1621,6 +1621,8 @@ Object.assign(I18N.pt,{
   /* comprimir */
   cmpQ:"Qualidade da imagem", cmpQ1:"Baixa (ficheiro menor)", cmpQ2:"Média", cmpQ3:"Alta",
   cmpD:"Resolução", cmpGo:"Comprimir",
+  cmpM:"Modo", cmpM1:"Preto e branco (o mais leve)", cmpM2:"Cor (JPEG)",
+  cmpWbw:"<b>Cada página passa a imagem a preto e branco (300 ppp, compressão fax CCITT G4).</b> É o que dá os ficheiros mais pequenos em documentos de texto, tabelas e declarações: ficam nítidos, mas <b>cores e cinzentos desaparecem</b> (fundos sombreados, logótipos a cor, fotografias) e o texto deixa de ser pesquisável. Não uses em fotografias.",
   cmpW:"<b>Isto transforma cada página numa imagem.</b> O resultado deixa de ter texto: não é possível pesquisar, copiar nem converter para Excel ou Word depois. Usa só quando o objetivo é reduzir o tamanho para enviar por email.",
   cmpR:"Antes: <b>{a}</b> · Depois: <b>{b}</b> · {p}",
   cmpWorse:"O resultado ficou maior do que o original. O PDF já estava otimizado — mantém o original.",
@@ -1667,6 +1669,8 @@ Object.assign(I18N.en,{
   wExtract:"Reading the text…", wBuild:"Building the file…",
   cmpQ:"Image quality", cmpQ1:"Low (smallest file)", cmpQ2:"Medium", cmpQ3:"High",
   cmpD:"Resolution", cmpGo:"Compress",
+  cmpM:"Mode", cmpM1:"Black and white (smallest)", cmpM2:"Colour (JPEG)",
+  cmpWbw:"<b>Every page becomes a black-and-white image (300 dpi, CCITT G4 fax compression).</b> This gives the smallest files for text documents, tables and tax forms: they stay sharp, but <b>colours and greys disappear</b> (shaded backgrounds, coloured logos, photos) and the text is no longer searchable. Do not use it on photographs.",
   cmpW:"<b>This turns every page into an image.</b> The result has no text left: you cannot search it, copy from it, or convert it to Excel or Word afterwards. Use it only when the goal is a smaller file to email.",
   cmpR:"Before: <b>{a}</b> · After: <b>{b}</b> · {p}",
   cmpWorse:"The result came out larger than the original. This PDF was already optimised — keep the original.",
@@ -1709,6 +1713,8 @@ Object.assign(I18N.es,{
   wExtract:"Leyendo el texto…", wBuild:"Creando el fichero…",
   cmpQ:"Calidad de la imagen", cmpQ1:"Baja (fichero más pequeño)", cmpQ2:"Media", cmpQ3:"Alta",
   cmpD:"Resolución", cmpGo:"Comprimir",
+  cmpM:"Modo", cmpM1:"Blanco y negro (el más ligero)", cmpM2:"Color (JPEG)",
+  cmpWbw:"<b>Cada página pasa a imagen en blanco y negro (300 ppp, compresión fax CCITT G4).</b> Es lo que da los ficheros más pequeños en documentos de texto, tablas y declaraciones: quedan nítidos, pero <b>los colores y grises desaparecen</b> (fondos sombreados, logotipos a color, fotografías) y el texto deja de poder buscarse. No lo uses en fotografías.",
   cmpW:"<b>Esto convierte cada página en una imagen.</b> El resultado ya no tiene texto: no se puede buscar, copiar ni convertir a Excel o Word después. Úsalo solo cuando el objetivo es reducir el tamaño para enviarlo por correo.",
   cmpR:"Antes: <b>{a}</b> · Después: <b>{b}</b> · {p}",
   cmpWorse:"El resultado quedó más grande que el original. Este PDF ya estaba optimizado — quédate con el original.",
@@ -2462,43 +2468,119 @@ async function buildDocxPdf(file, szName, ori){
 }
 
 /* ---------------- 32. comprimir (rasterizar) ---------------- */
+/* codificador CCITT Group 4 (T.6) — 1 bit por píxel, 1 = branco, 0 = preto (BlackIs1=false) */
+const G4 = (function(){
+  const WT = ["00110101","000111","0111","1000","1011","1100","1110","1111","10011","10100","00111","01000","001000","000011","110100","110101","101010","101011","0100111","0001100","0001000","0010111","0000011","0000100","0101000","0101011","0010011","0100100","0011000","00000010","00000011","00011010","00011011","00010010","00010011","00010100","00010101","00010110","00010111","00101000","00101001","00101010","00101011","00101100","00101101","00000100","00000101","00001010","00001011","01010010","01010011","01010100","01010101","00100100","00100101","01011000","01011001","01011010","01011011","01001010","01001011","00110010","00110011","00110100"];
+  const WM = ["11011","10010","010111","0110111","00110110","00110111","01100100","01100101","01101000","01100111","011001100","011001101","011010010","011010011","011010100","011010101","011010110","011010111","011011000","011011001","011011010","011011011","010011000","010011001","010011010","011000","010011011"];
+  const BT = ["0000110111","010","11","10","011","0011","0010","00011","000101","000100","0000100","0000101","0000111","00000100","00000111","000011000","0000010111","0000011000","0000001000","00001100111","00001101000","00001101100","00000110111","00000101000","00000010111","00000011000","000011001010","000011001011","000011001100","000011001101","000001101000","000001101001","000001101010","000001101011","000011010010","000011010011","000011010100","000011010101","000011010110","000011010111","000001101100","000001101101","000011011010","000011011011","000001010100","000001010101","000001010110","000001010111","000001100100","000001100101","000001010010","000001010011","000000100100","000000110111","000000111000","000000100111","000000101000","000001011000","000001011001","000000101011","000000101100","000001011010","000001100110","000001100111"];
+  const BM = ["0000001111","000011001000","000011001001","000001011011","000000110011","000000110100","000000110101","0000001101100","0000001101101","0000001001010","0000001001011","0000001001100","0000001001101","0000001110010","0000001110011","0000001110100","0000001110101","0000001110110","0000001110111","0000001010010","0000001010011","0000001010100","0000001010101","0000001011010","0000001011011","0000001100100","0000001100101"];
+  const XM = ["00000001000","00000001100","00000001101","000000010010","000000010011","000000010100","000000010101","000000010110","000000010111","000000011100","000000011101","000000011110","000000011111"];
+  function enc(w, h, px){           /* px: Uint8Array w*h, 1 = preto */
+    const out = []; let acc = 0, nb = 0;
+    const put = s=>{ for(let i=0;i<s.length;i++){ acc = (acc<<1) | (s.charCodeAt(i)-48); if(++nb===8){ out.push(acc); acc=0; nb=0; } } };
+    const run = (n, black)=>{
+      while(n>=2560){ put(XM[12]); n-=2560; }
+      if(n>=64){ const k = n>>6; put(k<=27 ? (black?BM:WM)[k-1] : XM[k-28]); n -= k<<6; }
+      put((black?BT:WT)[n]);
+    };
+    let ref = new Int32Array(w+4), cur = new Int32Array(w+4);
+    ref[0]=ref[1]=ref[2]=ref[3]=w;
+    for(let y=0;y<h;y++){
+      let nc = 0, prev = 0; const o = y*w;
+      for(let x=0;x<w;x++){ const v = px[o+x]; if(v!==prev){ cur[nc++] = x; prev = v; } }
+      cur[nc]=cur[nc+1]=cur[nc+2]=cur[nc+3]=w;
+      let a0 = -1, color = 0, ci = 0, bi = 0;
+      while(a0 < w){
+        const a1 = cur[ci];
+        while(bi>0 && ref[bi-1] > a0) bi--;
+        while(ref[bi] <= a0 && ref[bi] < w) bi++;
+        if((bi&1)!==color) bi++;
+        const b1 = ref[bi], b2 = ref[bi+1];
+        if(b2 < a1){ put("0001"); a0 = b2; continue; }
+        const d = a1 - b1;
+        if(d>=-3 && d<=3){
+          put(d===0?"1": d===1?"011": d===2?"000011": d===3?"0000011": d===-1?"010": d===-2?"000010":"0000010");
+          a0 = a1; color ^= 1; ci++; continue;
+        }
+        const a2 = cur[ci+1];
+        put("001"); run(a1 - (a0<0?0:a0), color); run(a2 - a1, color^1);
+        a0 = a2; ci += 2;
+      }
+      const t = ref; ref = cur; cur = t;
+    }
+    put("000000000001000000000001");
+    if(nb){ out.push(acc << (8-nb)); }
+    return Uint8Array.from(out);
+  }
+  return { enc };
+})();
+
 function compressDialog(){
   if(!PAGES.length){ toast(t("errEmpty"),"warn"); return; }
   const m = bigModal(t("tCmp"));
-  m.body.appendChild(el("div","note w", t("cmpW")));
+  const wn = el("div","note w", t("cmpWbw")); m.body.appendChild(wn);
   const row=el("div","row");
-  row.innerHTML='<div class="fld"><label>'+esc(t("cmpQ"))+'</label><select class="inp" id="_q">'+
+  row.innerHTML='<div class="fld"><label>'+esc(t("cmpM"))+'</label><select class="inp" id="_m">'+
+      '<option value="bw" selected>'+esc(tp("cmpM1"))+'</option><option value="jpg">'+esc(tp("cmpM2"))+'</option></select></div>'+
+    '<div class="fld" id="_qf"><label>'+esc(t("cmpQ"))+'</label><select class="inp" id="_q">'+
       '<option value="0.4">'+esc(t("cmpQ1"))+'</option><option value="0.62" selected>'+esc(t("cmpQ2"))+'</option><option value="0.82">'+esc(t("cmpQ3"))+'</option></select></div>'+
     '<div class="fld"><label>'+esc(t("cmpD"))+'</label><select class="inp" id="_d">'+
-      '<option value="96">96 dpi</option><option value="120" selected>120 dpi</option><option value="150">150 dpi</option><option value="200">200 dpi</option></select></div>';
+      '<option value="96">96 dpi</option><option value="120">120 dpi</option><option value="150">150 dpi</option><option value="200">200 dpi</option><option value="300" selected>300 dpi</option></select></div>';
   m.body.appendChild(row);
-  const res = el("div","note i hidden"); m.body.appendChild(res);
+  const sm = m.body.querySelector("#_m"), sd = m.body.querySelector("#_d"), qf = m.body.querySelector("#_qf");
+  const upd = ()=>{
+    const bw = sm.value==="bw";
+    wn.innerHTML = t(bw ? "cmpWbw" : "cmpW");
+    qf.style.display = bw ? "none" : "";
+    sd.value = bw ? "300" : "120";
+  };
+  sm.onchange = upd; upd();
   m.btn(t("cancel"),"g",m.close);
   m.btn(t("cmpGo"),"",()=>{
-    const q=parseFloat(m.body.querySelector("#_q").value), dpi=parseInt(m.body.querySelector("#_d").value,10);
-    m.close(); doCompress(q,dpi);
+    const q=parseFloat(m.body.querySelector("#_q").value), dpi=parseInt(sd.value,10), bw = sm.value==="bw";
+    m.close(); doCompress(q,dpi,bw);
   });
 }
-async function doCompress(q,dpi){
+async function doCompress(q,dpi,bw){
   progOn(t("cmpGo"));
   try{
     const before = DOCS.reduce((a,d)=>a+d.size,0);
     const pdf = await PDFDoc.create();
-    const scale = dpi/72;
+    let scale = dpi/72;
     for(let i=0;i<PAGES.length;i++){
       progSet(i,PAGES.length,t("cmpGo")); await paint();
       const p=PAGES[i], d=docById(p.doc);
       const jp = await d.js.getPage(p.idx+1);
-      const vp = jp.getViewport({scale, rotation:(jp.rotate+p.rot)%360});
+      const rot = (jp.rotate+p.rot)%360;
+      let sc = scale;
+      const v0 = jp.getViewport({scale:1, rotation:rot});
+      const maxPx = 40e6;                      /* páginas enormes: baixa a resolução em vez de esgotar a memória */
+      if(v0.width*v0.height*sc*sc > maxPx) sc = Math.sqrt(maxPx/(v0.width*v0.height));
+      const vp = jp.getViewport({scale:sc, rotation:rot});
       const c=document.createElement("canvas");
       c.width=Math.max(1,Math.ceil(vp.width)); c.height=Math.max(1,Math.ceil(vp.height));
-      const cx=c.getContext("2d"); cx.fillStyle="#fff"; cx.fillRect(0,0,c.width,c.height);
+      const cx=c.getContext("2d",{willReadFrequently:bw}); cx.fillStyle="#fff"; cx.fillRect(0,0,c.width,c.height);
       await jp.render({canvasContext:cx, viewport:vp}).promise;
-      const url = c.toDataURL("image/jpeg", q);
-      const img = await pdf.embedJpg(url);
-      const pw = vp.width/scale, ph = vp.height/scale;
+      const pw = vp.width/sc, ph = vp.height/sc;
       const pgn = pdf.addPage([pw,ph]);
-      pgn.drawImage(img,{x:0,y:0,width:pw,height:ph});
+      if(bw){
+        const W=c.width, H=c.height, im=cx.getImageData(0,0,W,H).data;
+        const px = new Uint8Array(W*H);
+        for(let k=0,j=0;k<px.length;k++,j+=4){ px[k] = (im[j]*77 + im[j+1]*151 + im[j+2]*28) < 160*256 ? 1 : 0; }
+        const raw = G4.enc(W,H,px);
+        const ref = pdf.context.register(pdf.context.stream(raw,{Type:"XObject",Subtype:"Image",Width:W,Height:H,
+          ColorSpace:"DeviceGray",BitsPerComponent:1,Filter:"CCITTFaxDecode",
+          DecodeParms:{K:-1,Columns:W,Rows:H,BlackIs1:false}}));
+        const nm = pgn.node.newXObject("Im",ref);
+        pgn.pushOperators(PDFLib.pushGraphicsState(), PDFLib.concatTransformationMatrix(pw,0,0,ph,0,0),
+          PDFLib.drawObject(nm), PDFLib.popGraphicsState());
+      } else {
+        const url = c.toDataURL("image/jpeg", q);
+        const img = await pdf.embedJpg(url);
+        pgn.drawImage(img,{x:0,y:0,width:pw,height:ph});
+      }
+      c.width = c.height = 0;
+      await yield_();
     }
     pdf.setProducer("DigiPDF · Digit I&D"); pdf.setCreator("DigiPDF · Digit I&D");
     const bytes = await pdf.save();
