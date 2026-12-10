@@ -3503,14 +3503,17 @@ async function qrBuildXlsx(k, un){
   const lastCol=qxCol(cols.length-1), lastRow=k.length+2;
   const colsXml='<cols>'+cols.map((c,idx)=>`<col min="${idx+1}" max="${idx+1}" width="${c.w}" customWidth="1"/>`).join('')+'</cols>';
   const mergeXml=merges.length?`<mergeCells count="${merges.length}">${merges.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells>`:'';
+  /* a ordem dos elementos conta para o Excel: dimension, sheetViews, sheetFormatPr, cols,
+     sheetData, depois autoFilter e SÓ DEPOIS mergeCells. */
   const sheet1=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<dimension ref="A1:${lastCol}${lastRow}"/>
 <sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane xSplit="1" ySplit="2" topLeftCell="B3" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>
 <sheetFormatPr defaultRowHeight="15"/>
 ${colsXml}
 <sheetData>${body}</sheetData>
-${mergeXml}
 <autoFilter ref="A2:${lastCol}${lastRow}"/>
+${mergeXml}
 </worksheet>`;
 
   /* folha Legenda */
