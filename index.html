@@ -807,7 +807,7 @@ pt:{
  tQrS:"Lê o código QR de muitas faturas e junta tudo numa folha, uma fatura por linha.",
  qrT:"Faturas → Excel pelo código QR", qrWork:"A ler códigos QR…",
  qrSum:"<b>{n} fatura(s) lida(s)</b> em {f} ficheiro(s) · {d} duplicada(s) · {u} ficheiro(s) com aviso.",
- qrHint:"Podes escrever nas células para corrigir, e clicar no número de uma linha para a deixar de fora. As linhas a vermelho são faturas repetidas: ficam assinaladas na última coluna do Excel.",
+ qrHint:"Podes escrever nas células para corrigir, e clicar no número de uma linha para a deixar de fora. As linhas a vermelho são faturas repetidas: ficam assinaladas na coluna «Duplicada de». Os valores de cada região aparecem na sua banda (Continente, Madeira, Açores), seja qual for a ordem em que vêm no QR.",
  qrNoLib:"<b>Falta o leitor de códigos QR.</b> O ficheiro <span class=\"mono\">vendor/jsQR.js</span> não está no site. Sem ele não consigo ler códigos QR neste navegador, e não vou buscá-lo à internet.",
  qrNone:"<b>Não li nenhum código QR de fatura.</b> Vê os motivos em baixo.",
  qrUnT:"Ficheiros com aviso", qrColFile:"Ficheiro", qrColPage:"Página", qrColDup:"Duplicada", qrColWhy:"Motivo",
@@ -819,7 +819,7 @@ pt:{
  qrR4:"Páginas sem código QR: {p}. Se forem a continuação de uma fatura, está tudo bem.",
  qrSheet:"Faturas", qrSheetUn:"Avisos",
  qrColNew:"Novo nome do ficheiro", qrZip:"Ficheiros renomeados (ZIP)",
- qrHint2:"A última coluna propõe o novo nome de cada ficheiro: NIF do emitente - mês.ano - tipo - últimos 5 caracteres do n.º do documento - total. Acompanha o que corrigires nas células.",
+ qrHint2:"A coluna «Novo nome do ficheiro» propõe o novo nome de cada ficheiro: NIF do emitente - mês.ano - tipo - últimos 5 caracteres do n.º do documento - total. Acompanha o que corrigires nas células.",
  qrZipWork:"A preparar o ZIP…", qrZipOk:"ZIP com {n} ficheiro(s): {s} com aviso no nome (QR ilegível, várias faturas ou dados em falta) e os restantes já com o nome novo.",
  qrPfxBad:"QR ILEGÍVEL", qrPfxMulti:"VÁRIAS FATURAS", qrPfxInc:"DADOS INCOMPLETOS",
  qrSrc:"Tens documentos abertos na grelha. De onde queres ler as faturas?",
@@ -864,7 +864,7 @@ en:{
  tQrS:"Reads the QR code of many invoices and puts them in one sheet, one invoice per row.",
  qrT:"Invoices → Excel from the QR code", qrWork:"Reading QR codes…",
  qrSum:"<b>{n} invoice(s) read</b> from {f} file(s) · {d} duplicate(s) · {u} file(s) with a notice.",
- qrHint:"Type in the cells to fix anything, and click a row number to leave that row out. Rows in red are repeated invoices: they are flagged in the last column of the spreadsheet.",
+ qrHint:"Type in the cells to fix anything, and click a row number to leave that row out. Rows in red are repeated invoices: they are flagged in the “Duplicate of” column. Each region's amounts appear under its own band (Mainland, Madeira, Azores), whatever order they come in inside the QR.",
  qrNoLib:"<b>The QR reader is missing.</b> The file <span class=\"mono\">vendor/jsQR.js</span> is not on the site. Without it I cannot read QR codes in this browser, and I will not fetch it from the internet.",
  qrNone:"<b>I read no invoice QR code.</b> See the reasons below.",
  qrUnT:"Files with a notice", qrColFile:"File", qrColPage:"Page", qrColDup:"Duplicate", qrColWhy:"Reason",
@@ -920,7 +920,7 @@ es:{
  tQrS:"Lee el código QR de muchas facturas y lo junta todo en una hoja, una factura por fila.",
  qrT:"Facturas → Excel por el código QR", qrWork:"Leyendo códigos QR…",
  qrSum:"<b>{n} factura(s) leída(s)</b> en {f} fichero(s) · {d} duplicada(s) · {u} fichero(s) con aviso.",
- qrHint:"Puedes escribir en las celdas para corregir, y hacer clic en el número de una fila para dejarla fuera. Las filas en rojo son facturas repetidas: quedan señaladas en la última columna del Excel.",
+ qrHint:"Puedes escribir en las celdas para corregir, y hacer clic en el número de una fila para dejarla fuera. Las filas en rojo son facturas repetidas: quedan señaladas en la columna «Duplicada de». Los importes de cada región aparecen en su banda (Continente, Madeira, Azores), sea cual sea el orden en que vienen en el QR.",
  qrNoLib:"<b>Falta el lector de códigos QR.</b> El fichero <span class=\"mono\">vendor/jsQR.js</span> no está en el sitio. Sin él no puedo leer códigos QR en este navegador, y no voy a ir a buscarlo a internet.",
  qrNone:"<b>No leí ningún código QR de factura.</b> Mira los motivos abajo.",
  qrUnT:"Ficheros con aviso", qrColFile:"Fichero", qrColPage:"Página", qrColDup:"Duplicada", qrColWhy:"Motivo",
@@ -3195,15 +3195,50 @@ function qrMarkDups(list){
 }
 function qrHeads(){ return [tp("qrColFile")].concat(QRCODES.map(qrLabel), [tp("qrColPage"), tp("qrColDup"), tp("qrColNew")]); }
 
-/* novo nome: NIF emitente - mês.ano - tipo - 5 últimos caracteres do n.º (o que não for
-   dígito vira «.», e se faltarem caracteres põem-se zeros à frente) - total (vírgula decimal) */
+/* O espaço fiscal é dado pelo VALOR de I1/J1/K1 (PT, PT-AC, PT-MA), nunca pela letra:
+   a AT atribui I/J/K por ordem de aparição no documento, não por região (Especificações
+   Técnicas do Código QR, Portaria 195/2020). Uma fatura só de Madeira ou só dos Açores vem
+   no bloco I. Por isso mapeamos cada bloco à sua região pelo código, não pela posição. */
+/* Reparte os blocos I/J/K: PT → Continente, PT-AC → Açores, PT-MA → Madeira. Um bloco
+   com outro código (país estrangeiro, p. ex. FR em vendas à distância; ou «0», documento sem
+   taxa de IVA), sem código, ou com um código repetido, NÃO se perde: vai para «outros». */
+function qrBlocks(f){
+  const a = { con:null, mad:null, aco:null, others:[] };
+  for(const p of ['I','J','K']){
+    let has = false;
+    for(let i=1;i<=8;i++){ if(String(f[p+i]==null?'':f[p+i]).trim()!==''){ has = true; break; } }
+    if(!has) continue;
+    const c = String(f[p+'1']==null?'':f[p+'1']).trim().toUpperCase();
+    const reg = c==='PT' ? 'con' : c==='PT-AC' ? 'aco' : c==='PT-MA' ? 'mad' : null;
+    if(reg && !a[reg]) a[reg] = p; else a.others.push(p);
+  }
+  return a;
+}
+function qrRegionLetter(f, region){
+  const a = qrBlocks(f);
+  const m = /^out(\d)$/.exec(region);
+  return m ? (a.others[+m[1]-1] || null) : (a[region] || null);
+}
+function qrRegionField(f, region, idx){
+  const p = qrRegionLetter(f, region);
+  return p ? f[p+idx] : undefined;
+}
+/* quantos blocos «outro espaço fiscal» são precisos (0 na maioria dos casos) */
+function qrOutCount(list){ let n = 0; for(const r of list) n = Math.max(n, qrBlocks(r.f).others.length); return n; }
+function qrRegions(list){ const g = ['con','mad','aco']; for(let i=1;i<=qrOutCount(list);i++) g.push('out'+i); return g; }
+const QRREG = /^(con|mad|aco|out[1-3]):(\d)$/;
+
+/* novo nome: NIF emitente - mês.ano - tipo - 5 últimos caracteres do n.º do documento
+   (só os caracteres proibidos num nome de ficheiro viram «.»; letras, espaços e o resto
+   ficam como estão; se faltarem caracteres, acrescentam-se zeros à frente) - total. */
 function qrNewName(f){
   const cl = x=>String(x==null?"":x).trim().replace(/[\\\/:*?"<>|\u0000-\u001f]/g,".");
   const A = cl(f.A), D = cl(f.D), G = String(f.G==null?"":f.G).trim();
   const F = String(f.F==null?"":f.F).trim(), O = String(f.O==null?"":f.O).trim().replace(",",".");
   if(!A || !D || !G || !/^\d{8}$/.test(F) || !/^-?\d+(\.\d+)?$/.test(O)) return "";
   const mes = F.slice(4,6)+"."+F.slice(0,4);
-  const id = Array.from(G).slice(-5).map(c=>/[0-9]/.test(c)?c:".").join("").padStart(5,"0");
+  const ILL = /[\\\/:*?"<>|\u0000-\u001f]/;
+  const id = Array.from(G).slice(-5).map(c=>ILL.test(c)?".":c).join("").padStart(5,"0");
   const tot = String(parseFloat(O)).replace(".",",");
   return [A, mes, D, id, tot].join(" - ");
 }
@@ -3258,6 +3293,33 @@ async function qrZip(k, un){
   progOff();
 }
 
+function qrPreviewCols(L, list){
+  const c=[]; const add=(key,grp,kind,label)=>c.push({key,grp,kind,label});
+  ['file','A','B','C','D','E','F','G','H'].forEach((k,i)=>add(k,'doc',k==='file'?'file':'doc',L.doc[i]));
+  for(const g of qrRegions(list)) for(let i=1;i<=8;i++) add(g+':'+i,g,i===1?'code':'money',L.reg[i-1]);
+  ['L','M','N','O','P'].forEach((k,i)=>add(k,'tot','money',L.tot[i]));
+  ['Q','R'].forEach((k,i)=>add(k,'val','text',L.val[i]));
+  add('S','obs','text',L.obs[0]); add('page','obs','ro',L.obs[1]); add('dup','obs','ro',L.obs[2]); add('newname','obs','ro',L.obs[3]);
+  return c;
+}
+function qrCellGet(r, cd, k, all){
+  const key=cd.key;
+  if(key==='file') return {val:r.file||'', editable:true, set:v=>{ r.file=v; }};
+  if(key==='page') return {val:String(r.page||''), editable:false};
+  if(key==='dup'){
+    const o = (r.dup>=0 && k) ? k[r.dup] : null;
+    return {val: o ? tp("qrDupOf",{n:(all ? all.indexOf(o) : r.dup)+1, f:o.file}) : '', editable:false};
+  }
+  if(key==='newname') return {val: qrNewName(r.f)||'', editable:false};
+  const mreg = key.match(QRREG);
+  if(mreg){
+    const letter = qrRegionLetter(r.f, mreg[1]);
+    return {val: letter ? (r.f[letter+mreg[2]]||'') : '', region:true, editable: !!letter,
+            set: letter ? (v=>{ r.f[letter+mreg[2]]=v; }) : null};
+  }
+  return {val: r.f[key]||'', editable:true, set:v=>{ r.f[key]=v; }};
+}
+
 function qrPreview(rows, un, nFiles){
   const m = bigModal(t("qrT"), true);
   const off = new Set();
@@ -3290,41 +3352,62 @@ function qrPreview(rows, un, nFiles){
   const hint = el("div","hp", esc(tp("qrHint")+" "+tp("qrHint2"))); hint.style.margin = "0 0 10px";
   const wrap = el("div","tbwrap");
   m.body.appendChild(sum); m.body.appendChild(hint); m.body.appendChild(wrap);
+  const PL = QRX[LANG] || QRX.pt;
+  const bandOf = {}; QX_BANDS.forEach(b=>{ bandOf[b.k]=b; });
   function draw(){
     const k = kept(); qrMarkDups(k);
+    const COLS = qrPreviewCols(PL, rows);
     sum.innerHTML = t("qrSum",{ n:k.length, f:nFiles, d:k.filter(r=>r.dup>=0).length, u:un.length });
     const tb = el("table","pv"), bd = el("tbody");
-    const hr = el("tr","head"); hr.appendChild(el("td",null,""));
-    for(const x of qrHeads()) hr.appendChild(el("td",null,esc(x)));
-    bd.appendChild(hr);
-    rows.forEach((r,i)=>{
-      const isOff = off.has(i);
+    /* linha 1: bandas por grupo */
+    const h1 = el("tr","head");
+    const corner = el("td",null,""); corner.rowSpan = 2;
+    corner.style.cssText = "position:sticky;left:0;z-index:4;background:var(--card);width:36px;min-width:36px;max-width:36px;box-sizing:border-box";
+    h1.appendChild(corner);
+    let gi=0;
+    while(gi<COLS.length){ let gj=gi; while(gj<COLS.length && COLS[gj].grp===COLS[gi].grp) gj++;
+      const b = bandOf[COLS[gi].grp];
+      const td = el("td",null,esc(PL.bands[COLS[gi].grp]));
+      td.colSpan = gj-gi;
+      td.style.cssText = "background:#"+b.band+";color:#fff;font-weight:700;text-align:center;white-space:nowrap";
+      h1.appendChild(td); gi=gj;
+    }
+    bd.appendChild(h1);
+    /* linha 2: sub-cabeçalhos */
+    const h2 = el("tr","head");
+    for(const cd of COLS){ const b=bandOf[cd.grp]; const td=el("td",null,esc(cd.label));
+      td.style.cssText = "background:#"+b.sub+";color:#1A2430;font-weight:600;white-space:nowrap";
+      if(cd.key==='file') td.style.cssText += ";position:sticky;left:36px;z-index:3";
+      h2.appendChild(td); }
+    bd.appendChild(h2);
+    /* dados */
+    rows.forEach((r,idx)=>{
+      const isOff = off.has(idx);
       const tr = el("tr", isOff ? "off" : "");
-      const th = el("td",null,String(i+1));
-      th.style.cssText = "background:var(--chip);font-family:var(--f-num);font-size:11px;cursor:pointer;text-align:right;position:sticky;left:0";
+      const th = el("td",null,String(idx+1));
+      th.style.cssText = "background:var(--chip);font-family:var(--f-num);font-size:11px;cursor:pointer;text-align:right;position:sticky;left:0;z-index:2;width:36px;min-width:36px;max-width:36px;box-sizing:border-box";
       th.title = tp("pvOff");
-      th.onclick = ()=>{ if(off.has(i)) off.delete(i); else off.add(i); draw(); };
+      th.onclick = ()=>{ if(off.has(idx)) off.delete(idx); else off.add(idx); draw(); };
       tr.appendChild(th);
-      const cell = (val, set)=>{
-        const td = el("td",null,esc(val));
-        if(set){ td.contentEditable = "true"; td.spellcheck = false; td.oninput = ()=>set(td.textContent); }
+      let tdNew = null;
+      const refreshName = ()=>{ if(tdNew) tdNew.textContent = qrNewName(r.f); };
+      for(const cd of COLS){
+        const g = isOff && cd.key==='dup' ? {val:'',editable:false} : qrCellGet(r, cd, k, rows);
+        const td = el("td",null,esc(g.val));
+        if(g.region) td.style.background = "color-mix(in srgb,#"+bandOf[cd.grp].sub+" 50%,transparent)";
+        if(g.editable){ td.contentEditable="true"; td.spellcheck=false; td.oninput = ()=>{ g.set(td.textContent); refreshName(); }; }
+        else td.style.color = "var(--muted)";
+        if(cd.key==='newname') tdNew = td;
+        if(cd.key==='file') td.style.cssText += ";position:sticky;left:36px;z-index:1;background:var(--card);box-shadow:1px 0 0 var(--line)";
         tr.appendChild(td);
-      };
-      cell(r.file, v=>{ r.file = v; });
-      for(const c of QRCODES) cell(r.f[c]||"", v=>{ r.f[c] = v; });
-      cell(String(r.page||""), null);
-      let d = "";
-      if(!isOff && r.dup>=0){
-        d = tp("qrDupOf",{ n:r.dup+2, f:k[r.dup].file });
-        tr.style.background = "color-mix(in srgb,var(--err) 10%,transparent)";
       }
-      cell(d, null);
-      cell(qrNewName(r.f), null);
+      if(!isOff && r.dup>=0) tr.style.background = "color-mix(in srgb,var(--err) 12%,transparent)";
       bd.appendChild(tr);
     });
     tb.appendChild(bd);
     wrap.innerHTML = ""; wrap.appendChild(tb);
   }
+
   draw();
   unTable();
   m.btn(t("qrZip"),"g", ()=>{ qrZip(kept(), un); });
@@ -3381,6 +3464,14 @@ const QRX = {
      rows2:[["Espacio fiscal","Código de la región (PT, PT-MA o PT-AC)."],["Base exenta","Importe de las operaciones exentas de IVA."],["Base / IVA reducida","Base e impuesto al tipo reducido."],["Base / IVA intermedia","Base e impuesto al tipo intermedio."],["Base / IVA normal","Base e impuesto al tipo normal."]],
      foot:"Los tipos de IVA son distintos en cada región. «Total del documento» es el importe final de la factura. Una columna vacía significa que la factura no tiene importes en esa región o en ese tipo." } }
 };
+for(const x of [
+  ['pt','Outro espaço fiscal',["Outro","FR, ES… ou 0","Operações tributadas noutro país (por exemplo, vendas à distância) ou documento sem taxa de IVA (código 0)."]],
+  ['en','Other tax region',["Other","FR, ES… or 0","Operations taxed in another country (for example, distance sales) or a document with no VAT rate (code 0)."]],
+  ['es','Otro espacio fiscal',["Otro","FR, ES… o 0","Operaciones gravadas en otro país (por ejemplo, ventas a distancia) o documento sin tipo de IVA (código 0)."]]
+]){
+  for(let i=1;i<=3;i++) QRX[x[0]].bands['out'+i] = x[1] + (i>1 ? ' '+i : '');
+  QRX[x[0]].leg.rows1.push(x[2]);
+}
 const QX_BANDS=[
  {k:'doc', band:'1F3A5F', sub:'E1E7EF'},
  {k:'con', band:'1C5FD4', sub:'DCE8FB'},
@@ -3388,7 +3479,10 @@ const QX_BANDS=[
  {k:'aco', band:'A8670E', sub:'FBECD6'},
  {k:'tot', band:'4B3B8F', sub:'E7E2F4'},
  {k:'val', band:'566270', sub:'E9ECF0'},
- {k:'obs', band:'0E6E6E', sub:'DEEFEF'}
+ {k:'obs', band:'0E6E6E', sub:'DEEFEF'},
+ {k:'out1', band:'8A3B5C', sub:'F6E1EA'},
+ {k:'out2', band:'8A3B5C', sub:'F6E1EA'},
+ {k:'out3', band:'8A3B5C', sub:'F6E1EA'}
 ];
 function qxCol(n){ let s=''; n++; while(n){ const m=(n-1)%26; s=String.fromCharCode(65+m)+s; n=(n-m-1)/26; } return s; }
 function qxSerial(d){ return Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(1899,11,30))/864e5); }
@@ -3455,13 +3549,14 @@ async function qrBuildXlsx(k, un){
   add('file','doc','text',34); add('A','doc','center',14); add('B','doc','center',14);
   add('C','doc','center',8); add('D','doc','center',9); add('E','doc','center',8);
   add('F','doc','date',12); add('G','doc','text',20); add('H','doc','text',20);
-  for(const [g,gk] of [['con','I'],['mad','J'],['aco','K']]) for(let i=1;i<=8;i++) add(gk+i,g,i===1?'center':'money',i===1?12:13);
+  const REGS = qrRegions(k);
+  for(const g of REGS) for(let i=1;i<=8;i++) add(g+':'+i,g,i===1?'center':'money',i===1?12:13);
   add('L','tot','money',15); add('M','tot','money',15); add('N','tot','money',15); add('O','tot','money',16); add('P','tot','money',14);
   add('Q','val','center',10); add('R','val','center',13);
   add('S','obs','text',24); add('page','obs','center',8); add('dup','obs','dup',26); add('newname','obs','text',40);
   /* sub-cabeçalhos por coluna */
   const subLabel={}; L.doc.forEach((x,i)=>subLabel[['file','A','B','C','D','E','F','G','H'][i]]=x);
-  for(const gk of ['I','J','K']) for(let i=1;i<=8;i++) subLabel[gk+i]=L.reg[i-1];
+  for(const g of REGS) for(let i=1;i<=8;i++) subLabel[g+':'+i]=L.reg[i-1];
   ['L','M','N','O','P'].forEach((c,i)=>subLabel[c]=L.tot[i]);
   ['Q','R'].forEach((c,i)=>subLabel[c]=L.val[i]);
   ['S','page','dup','newname'].forEach((c,i)=>subLabel[c]=L.obs[i]);
@@ -3486,8 +3581,14 @@ async function qrBuildXlsx(k, un){
       const ref=qxCol(c)+R; let cell;
       if(cd.code==='file') cell={ref,v:r.file||'',t:'s',s:S.text};
       else if(cd.code==='page') cell={ref,v:r.page==null?'':String(r.page),t:'s',s:S.center};
-      else if(cd.code==='dup'){ const d = r.dup>=0 ? tp("qrDupOf",{n:r.dup+2,f:k[r.dup].file}) : ''; cell={ref,v:d,t:'s',s:d?S.dup:S.text}; }
+      else if(cd.code==='dup'){ const d = r.dup>=0 ? tp("qrDupOf",{n:r.dup+3,f:k[r.dup].file}) : ''; cell={ref,v:d,t:'s',s:d?S.dup:S.text}; }
       else if(cd.code==='newname') cell={ref,v:qrNewName(r.f)||'',t:'s',s:S.text};
+      else if(QRREG.test(cd.code)){
+        const mm=cd.code.split(':'); const rv=qrRegionField(r.f,mm[0],+mm[1]); const raw=String(rv==null?'':rv).trim();
+        if(!raw) cell={ref,v:'',s:(cd.kind==='money'?S.money:S.center)};
+        else if(cd.kind==='money' && /^-?\d+(\.\d+)?$/.test(raw)) cell={ref,v:parseFloat(raw),t:'n',s:S.money};
+        else cell={ref,v:raw,t:'s',s:S.center};
+      }
       else {
         const raw = String(r.f[cd.code]==null?'':r.f[cd.code]).trim();
         if(!raw) cell={ref,v:'',s:(cd.kind==='money'?S.money:cd.kind==='date'?S.date:cd.kind==='center'?S.center:S.text)};
