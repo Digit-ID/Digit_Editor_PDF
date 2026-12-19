@@ -28,8 +28,11 @@ CDN em tempo de execução. Ao fechar o separador, tudo desaparece da memória.
 Isto é verificável: o ficheiro `index.html` não contém uma única chamada a `fetch`,
 `XMLHttpRequest`, `WebSocket`, `EventSource` ou `navigator.sendBeacon`, nem um único
 endereço `http://` ou `https://`. Numa sessão completa (abrir vários PDF, editar,
-converter para Excel e Word, converter Word para PDF) o navegador faz exactamente 8
-pedidos, todos ao próprio site: o `index.html` e os 7 ficheiros de `vendor/`.
+converter para Excel e Word, converter Word para PDF) o navegador só faz
+pedidos ao próprio site: o `index.html` e os ficheiros de `vendor/` (o leitor de QR e os
+descodificadores de imagem do pdf.js só são pedidos quando fazem falta). Desde 12/2026 há
+uma segunda barreira: uma Content-Security-Policy que proíbe ao navegador qualquer ligação
+para fora do site (ver «Segurança»).
 
 ---
 
@@ -69,21 +72,22 @@ pedidos, todos ao próprio site: o `index.html` e os 7 ficheiros de `vendor/`.
 * As faturas repetidas (mesmo emitente e mesmo ATCUD) ficam assinaladas na última coluna.
 * O que não se conseguiu ler aparece numa segunda folha, «Avisos», com o motivo.
 * Propõe um **novo nome** para cada ficheiro, no modelo
-  `NIF do emitente - mês.ano - tipo - últimos 5 caracteres do n.º do documento - total`
-  (por exemplo `501476180 - 09.2026 - FT - 50185 - 48,8`): o que não for dígito nos 5
-  caracteres vira «.» e, se faltarem, põem-se zeros à frente. A proposta aparece numa
+  `NIF do emitente - mês.ano - tipo - últimos 7 caracteres do n.º do documento - total`
+  (por exemplo `501476180 - 09.2026 - FT - 2650185 - 48,8`): só os caracteres que um nome
+  de ficheiro não aceita (`\ / : * ? " < > |`) viram «.»; se faltarem, põem-se zeros à frente. A proposta aparece numa
   coluna da pré-visualização e do Excel, e o botão «Ficheiros renomeados (ZIP)» descarrega
   cópias dos originais já com o nome novo (os originais não se alteram). Nada fica de fora: os
   ficheiros sem QR legível saem com «QR ILEGÍVEL - » à frente do nome original, e os que
   têm várias faturas ou dados em falta com «VÁRIAS FATURAS - » ou «DADOS INCOMPLETOS - ».
-* Precisa do ficheiro `vendor/jsQR.js` (jsQR 1.4.0, Apache-2.0), guardado no site como
-  as outras bibliotecas. O QR não traz o nome do fornecedor nem as linhas da fatura.
-* A folha de Excel vem **agrupada por espaço fiscal** (Continente, Madeira e Açores),
-  com cabeçalhos em linguagem normal em vez dos códigos do QR, cores por região, moeda e
-  data formatadas, painel fixo e filtro. Traz ainda uma folha **Legenda** que explica os
-  três espaços fiscais e o que é cada campo. O ficheiro .xlsx é construído à mão em OOXML
-  e empacotado com o JSZip (já usado nas divisões), para ter cores e formato sem depender
-  de bibliotecas que não os gravam.
+* **Adquirente diferente**: o NIF de adquirente mais frequente é o do cliente; as faturas com
+  outro NIF ficam a âmbar com ⚠ na pré-visualização, contam-se no resumo e têm a coluna
+  «Outro adquirente» no Excel.
+* **PDF longos**: mostra «página X de N» e tem botão **Cancelar** (pára entre páginas; o
+  ficheiro a meio não conta; se não se leu nada, fica tudo como estava). As páginas sem
+  nenhuma imagem não passam pela limpeza pesada, porque não podem ter um QR digitalizado.
+* Leitor: **ZXing-C++ em WebAssembly** (`vendor/zxing-reader.js` + `vendor/zxing_reader.wasm`),
+  com várias tentativas por página (150 ppp e, só se falhar, 300 ppp). Se o ZXing não
+  carregar, lê com o leitor do navegador (BarcodeDetector) ou com `vendor/jsQR.js`. O QR não traz o nome do fornecedor nem as linhas da fatura.
 
 ### Conversões
 * **PDF → Excel** — extrai o texto com as posições reais e deteta as colunas pelas
@@ -149,27 +153,52 @@ tentativa é permitida.
 
 ```
 index.html                     aplicação completa, num único ficheiro
-vendor/pdf.min.js              pdfjs-dist 3.11.174   (ler e desenhar PDF)
-vendor/pdf.worker.min.js       pdfjs-dist 3.11.174   (Web Worker real)
+vendor/pdfjs/pdf.min.js        pdfjs-dist 6.5.438 legacy (ler e desenhar PDF; módulo, carregado com import())
+vendor/pdfjs/pdf.worker.min.js pdfjs-dist 6.5.438 legacy (Web Worker)
+vendor/pdfjs/wasm/             descodificadores de imagem do pdf.js (JPEG 2000, JBIG2, cor)
 vendor/pdf-lib.min.js          pdf-lib   1.17.1      (construir e alterar PDF)
-vendor/jszip.min.js            jszip     3.10.1      (ZIP das divisões)
-vendor/xlsx.full.min.js        xlsx      0.18.5      (ler e escrever Excel/CSV)
+vendor/jszip.min.js            jszip     3.10.1      (ZIP das divisões; escrever o Excel das faturas)
+vendor/xlsx.full.min.js        SheetJS   0.20.3      (ler e escrever Excel/CSV)
 vendor/mammoth.browser.min.js  mammoth   1.6.0       (ler .docx)
 vendor/docx.iife.js            docx      8.5.0       (escrever .docx)
-vendor/jsQR.js                 jsQR      1.4.0       (ler códigos QR)
+vendor/zxing-reader.js         zxing-wasm 3.1.9      (leitor de QR principal, ZXing-C++)
+vendor/zxing_reader.wasm       idem (WebAssembly)
+vendor/jsQR.js                 jsQR      1.4.0       (leitor de QR de reserva)
 vendor/instrument-sans-*.woff2 Instrument Sans (tipo de letra, OFL; licença em vendor/OFL.txt)
+herramientas/recalcular-csp.*  recalcula os códigos da Content-Security-Policy (ver «Segurança»)
 ```
 
+Não mudes os nomes dos ficheiros nem das pastas. Já não são precisos `vendor/pdf.min.js` nem
+`vendor/pdf.worker.min.js` (pdf.js 3.11.174): podem apagar-se do repositório.
+
 Versões fixas, servidas localmente. Nenhuma é carregada de CDN.
+
+---
+
+## Segurança
+
+* **Tudo o que vem de um ficheiro é mostrado como texto** (nomes de ficheiro, texto de PDF,
+  Word e Excel, conteúdo do QR). A função `t()` escapa sempre as variáveis; `tp()` devolve
+  texto simples para `textContent`/`title`.
+* **Content-Security-Policy** (etiqueta `<meta>` no início do `index.html`): só correm os
+  scripts do próprio site e os dois blocos em linha cujo código `sha256-…` está na política;
+  não há `eval`, nem scripts em atributos, nem ligações para fora do site.
+* **Atenção ao alterar o `index.html`**: se mudares uma só letra dentro de um bloco
+  `<script>`, o código `sha256` deixa de corresponder e a aplicação não arranca. Depois de
+  qualquer alteração, abre `herramientas/recalcular-csp.html` no navegador, larga lá o
+  `index.html` e descarrega o corrigido (ou corre `python herramientas/recalcular-csp.py`).
+* Erros inesperados aparecem num aviso visível no fundo do ecrã; um PDF, Excel ou Word
+  danificado, vazio ou protegido por palavra-passe dá uma mensagem com o nome do ficheiro.
+* Bibliotecas atualizadas em 12/2026: pdf.js 6.5.438 (corrige CVE-2024-4367) e SheetJS 0.20.3
+  (corrige CVE-2023-30533 e CVE-2024-22363).
 
 ---
 
 ## Publicar
 
 O site é estático. Em GitHub Pages basta escolher o *branch* `main` e a pasta raiz.
-Tem de ser servido por HTTP(S) — abrir o `index.html` diretamente do disco
-(`file://`) também funciona, mas o navegador bloqueia o Web Worker do pdf.js e tudo
-corre mais devagar, na linha principal.
+Tem de ser servido por HTTP(S): aberto diretamente do disco (`file://`) o navegador não
+deixa carregar o pdf.js (é um módulo) e a aplicação avisa que não consegue abrir PDF.
 
 ---
 

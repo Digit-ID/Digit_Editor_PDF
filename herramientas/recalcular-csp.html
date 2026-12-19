@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><title>Recalcular hashes de la CSP — Editor de PDF</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;color:#1b2430}
+h1{font-size:22px}#z{border:2px dashed #8aa0c0;border-radius:12px;padding:36px;text-align:center;margin:20px 0}
+#z.on{background:#eef4ff}pre{background:#f3f5f8;padding:12px;border-radius:8px;white-space:pre-wrap;word-break:break-all;font-size:13px}
+button{font:inherit;padding:10px 16px;border-radius:8px;border:0;background:#1C5FD4;color:#fff;cursor:pointer}.ok{color:#0a7a3d;font-weight:600}.err{color:#b3261e;font-weight:600}</style></head>
+<body>
+<h1>Recalcular los hashes de seguridad de index.html</h1>
+<p>Úsalo cada vez que cambies algo dentro de un <code>&lt;script&gt;</code> de <code>index.html</code>. Todo se hace en este ordenador: el fichero no se envía a ningún sitio.</p>
+<ol><li>Arrastra aquí tu <code>index.html</code> (o pulsa para elegirlo).</li><li>Descarga el <code>index.html</code> corregido y sube ESE a GitHub.</li></ol>
+<div id="z">Suelta aquí <b>index.html</b><br><br><input type="file" id="f" accept=".html,text/html"></div>
+<p id="msg"></p><pre id="out" hidden></pre><p><button id="dl" hidden>Descargar index.html corregido</button></p>
+<script>
+(function(){
+  var z=document.getElementById("z"), f=document.getElementById("f"), msg=document.getElementById("msg"), out=document.getElementById("out"), dl=document.getElementById("dl"), res=null;
+  function b64(buf){ var s="", u=new Uint8Array(buf); for(var i=0;i<u.length;i++) s+=String.fromCharCode(u[i]); return btoa(s); }
+  async function run(file){
+    res=null; dl.hidden=true; out.hidden=true; msg.className=""; msg.textContent="Calculando…";
+    try{
+      var html=new TextDecoder("utf-8").decode(await file.arrayBuffer());
+      var re=/<script>([\s\S]*?)<\/script>/g, m, hs=[], limpio=html.replace(/<!--[\s\S]*?-->/g,"");
+      while((m=re.exec(limpio))){ var h="'sha256-"+b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(m[1])))+"'"; if(hs.indexOf(h)<0) hs.push(h); }
+      var mm=/(<meta http-equiv="Content-Security-Policy" content=")([^"]*)(">)/.exec(html);
+      if(!mm) throw new Error("Este fichero no tiene la etiqueta Content-Security-Policy. ¿Es el index.html del Editor de PDF?");
+      var csp=mm[2].replace(/\s*'sha256-[A-Za-z0-9+\/=]+'/g,"");
+      if(csp.indexOf("'wasm-unsafe-eval'")<0) throw new Error("La política no tiene 'wasm-unsafe-eval': no la toco.");
+      csp=csp.replace("'wasm-unsafe-eval'","'wasm-unsafe-eval' "+hs.join(" "));
+      var nuevo=html.slice(0,mm.index+mm[1].length)+csp+html.slice(mm.index+mm[1].length+mm[2].length);
+      out.textContent=hs.join("\n"); out.hidden=false;
+      if(nuevo===html){ msg.className="ok"; msg.textContent="Los "+hs.length+" hashes ya estaban al día: no hay nada que cambiar. Puedes subir tu index.html tal cual."; }
+      else { res=nuevo; dl.hidden=false; msg.className="ok"; msg.textContent="Listo: "+hs.length+" hashes recalculados. Descarga el fichero corregido."; }
+    }catch(e){ msg.className="err"; msg.textContent="No se pudo: "+(e&&e.message||e); }
+  }
+  f.addEventListener("change",function(){ if(f.files[0]) run(f.files[0]); });
+  z.addEventListener("dragover",function(e){ e.preventDefault(); z.className="on"; });
+  z.addEventListener("dragleave",function(){ z.className=""; });
+  z.addEventListener("drop",function(e){ e.preventDefault(); z.className=""; if(e.dataTransfer.files[0]) run(e.dataTransfer.files[0]); });
+  dl.addEventListener("click",function(){ if(!res) return; var a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([res],{type:"text/html"})); a.download="index.html"; document.body.appendChild(a); a.click(); a.remove(); });
+})();
+</script>
+</body></html>

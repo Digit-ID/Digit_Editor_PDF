@@ -1,0 +1,19 @@
+Editor de PDF (DigiPDF) - carpeta vendor/
+Todas las librerias se sirven desde aqui; la app no pide nada a internet.
+No cambies los nombres de los ficheros ni de las carpetas.
+
+pdfjs/pdf.min.js, pdfjs/pdf.worker.min.js, pdfjs/wasm/   pdf.js 6.5.438 (legacy)  - leer y dibujar PDF
+pdf-lib.min.js                 pdf-lib 1.17.1    - construir y modificar PDF
+jszip.min.js                   JSZip 3.10.1      - ZIP y escritura del Excel de facturas
+xlsx.full.min.js               SheetJS 0.20.3    - leer y escribir Excel/CSV
+mammoth.browser.min.js         mammoth 1.6.0     - leer .docx
+docx.iife.js                   docx 8.5.0        - escribir .docx
+zxing-reader.js, zxing_reader.wasm   zxing-wasm 3.1.9 (ZXing-C++) - lector de QR principal
+jsQR.js                        jsQR 1.4.0        - lector de QR de reserva
+instrument-sans-*.woff2, OFL.txt     tipo de letra Instrument Sans (licencia OFL)
+
+Ya NO hacen falta (se pueden borrar del repositorio):
+  vendor/pdf.min.js y vendor/pdf.worker.min.js   (pdf.js 3.11.174)
+
+Las piezas pdfjs/, zxing*, xlsx.full.min.js, jsQR.js y jszip.min.js son copia exacta
+de las de Monetia Accounts v5.  Revisado: 19/12/2026.

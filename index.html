@@ -2,6 +2,9 @@
 <html lang="pt">
 <head>
 <meta charset="UTF-8">
+<!-- Segunda barreira de segurança. Os códigos sha256 correspondem aos blocos de script em linha: depois de QUALQUER alteração a um deles, corre herramientas/recalcular-csp (ver README). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-GgSkSTM/Z4Ho5sWK/IyvR8FLJ1t+IR/1cAfwA/RyOhA=' 'sha256-cPmamVLpwgyIf1biIyEl1O5eI2/hBkKHQ38dKmXGnVU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#1C5FD4">
 <title>Editor de PDF — Digit I&amp;D</title>
@@ -606,6 +609,23 @@ window.__hideBoot=function(){
     .pgacts .minibtn svg{width:15px;height:15px}
     .toasts{bottom:calc(136px + env(safe-area-inset-bottom))}
   }
+  /* botão cancelar na barra de progresso */
+  .prog #progCancel{margin-top:11px;width:100%}
+  /* adquirente diferente: âmbar + ⚠ */
+  table.pv tr.oth td{background:color-mix(in srgb,#E8A317 16%,var(--card)) !important}
+  table.pv tr.oth td.bn{font-weight:700;color:#8A5E00;white-space:nowrap}
+  table.pv tr.oth td.bn::before{content:"\26A0\00A0"}
+  table.pv tr.oth td.by{font-weight:600;color:#8A5E00}
+  [data-theme="escuro"] table.pv tr.oth td.bn,[data-theme="escuro"] table.pv tr.oth td.by{color:#F0B84A}
+  /* aviso geral de erro */
+  #errbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;width:min(640px,calc(100vw - 28px));
+    background:var(--err-bg);color:var(--err);border:1px solid color-mix(in srgb,var(--err) 45%,transparent);border-radius:12px;
+    box-shadow:var(--sh2);padding:14px 48px 14px 16px;font-size:13.5px;line-height:1.45}
+  #errbar .errt{display:block;font-weight:700;margin-bottom:2px}
+  #errbar .errb{color:var(--ink)}
+  #errbar .errd{display:block;margin-top:8px;padding:8px 10px;background:rgba(0,0,0,.06);border-radius:8px;font-size:12px;word-break:break-word;white-space:pre-wrap;color:var(--ink)}
+  #errbar .errx{position:absolute;right:8px;top:6px;width:32px;height:32px;border:0;background:transparent;color:inherit;font-size:22px;line-height:1;cursor:pointer;border-radius:8px}
+  #errbar .errx:hover{background:rgba(0,0,0,.08)}
   @media(prefers-reduced-motion:reduce){
     *,*::before,*::after{transition-duration:.01ms !important;animation-duration:.01ms !important;animation-iteration-count:1 !important}
   }
@@ -740,6 +760,7 @@ window.__hideBoot=function(){
 <div class="prog hidden" id="prog">
   <div class="pt"><span id="progT"></span><span class="n" id="progN"></span></div>
   <div class="track"><i id="progBar"></i></div>
+  <button type="button" class="btn g sm hidden" id="progCancel"></button>
 </div>
 <div class="toasts" id="toasts"></div>
 
@@ -781,13 +802,11 @@ window.__hideBoot=function(){
     <button class="btn" id="genGo"></button></div>
 </div></div>
 
-<script src="vendor/pdf.min.js"></script>
 <script src="vendor/pdf-lib.min.js"></script>
 <script src="vendor/jszip.min.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="vendor/mammoth.browser.min.js"></script>
 <script src="vendor/docx.iife.js"></script>
-<script src="vendor/jsQR.js"></script>
 <script>
 /* =========================================================================
    DigiPDF — Digit I&D
@@ -808,18 +827,18 @@ pt:{
  qrT:"Faturas → Excel pelo código QR", qrWork:"A ler códigos QR…",
  qrSum:"<b>{n} fatura(s) lida(s)</b> em {f} ficheiro(s) · {d} duplicada(s) · {u} ficheiro(s) com aviso.",
  qrHint:"Podes escrever nas células para corrigir, e clicar no número de uma linha para a deixar de fora. As linhas a vermelho são faturas repetidas: ficam assinaladas na coluna «Duplicada de». Os valores de cada região aparecem na sua banda (Continente, Madeira, Açores), seja qual for a ordem em que vêm no QR.",
- qrNoLib:"<b>Falta o leitor de códigos QR.</b> O ficheiro <span class=\"mono\">vendor/jsQR.js</span> não está no site. Sem ele não consigo ler códigos QR neste navegador, e não vou buscá-lo à internet.",
+ qrNoLib:"<b>Falta o leitor de códigos QR.</b> Os ficheiros <span class=\"mono\">vendor/zxing-reader.js</span>, <span class=\"mono\">vendor/zxing_reader.wasm</span>, <span class=\"mono\">vendor/jsQR.js</span> ou a pasta <span class=\"mono\">vendor/pdfjs/</span> não estão no site. Sem eles não consigo ler códigos QR neste navegador, e não vou buscá-los à internet.",
  qrNone:"<b>Não li nenhum código QR de fatura.</b> Vê os motivos em baixo.",
  qrUnT:"Ficheiros com aviso", qrColFile:"Ficheiro", qrColPage:"Página", qrColDup:"Duplicada", qrColWhy:"Motivo",
  qrDupOf:"Sim — igual à linha {n} ({f})",
  qrR0:"Sem código QR legível. A fatura pode ser anterior a 2022, estrangeira, ou a digitalização está pouco nítida.",
  qrR1:"Tem um código QR, mas não é o código fiscal de uma fatura portuguesa.",
- qrR2:"Não consegui abrir este ficheiro (pode estar danificado ou protegido por palavra-passe).",
+ qrR2:"Não consegui abrir este ficheiro: está danificado ou não é um PDF nem uma imagem válida.",
  qrR3:"Formato de imagem que este navegador não sabe abrir. Converte para PDF, JPG ou PNG.",
  qrR4:"Páginas sem código QR: {p}. Se forem a continuação de uma fatura, está tudo bem.",
  qrSheet:"Faturas", qrSheetUn:"Avisos",
  qrColNew:"Novo nome do ficheiro", qrZip:"Ficheiros renomeados (ZIP)",
- qrHint2:"A coluna «Novo nome do ficheiro» propõe o novo nome de cada ficheiro: NIF do emitente - mês.ano - tipo - últimos 5 caracteres do n.º do documento - total. Acompanha o que corrigires nas células.",
+ qrHint2:"A coluna «Novo nome do ficheiro» propõe o novo nome de cada ficheiro: NIF do emitente - mês.ano - tipo - últimos 7 caracteres do n.º do documento - total. Acompanha o que corrigires nas células. As linhas a amarelo têm um NIF de adquirente diferente do das outras faturas: confirma se são deste cliente.",
  qrZipWork:"A preparar o ZIP…", qrZipOk:"ZIP com {n} ficheiro(s): {s} com aviso no nome (QR ilegível, várias faturas ou dados em falta) e os restantes já com o nome novo.",
  qrPfxBad:"QR ILEGÍVEL", qrPfxMulti:"VÁRIAS FATURAS", qrPfxInc:"DADOS INCOMPLETOS",
  qrSrc:"Tens documentos abertos na grelha. De onde queres ler as faturas?",
@@ -841,7 +860,7 @@ pt:{
  hT:"Como funciona",
  /* mensagens */
  okLoad:"{n} ficheiro(s) carregado(s).",
- errPwd:"<b>PDF protegido por palavra-passe</b><br>O DigiPDF não abre ficheiros protegidos. Retira a proteção no programa onde o criaste e tenta outra vez.",
+ errPwd:"<b>«{f}» está protegido por palavra-passe</b><br>O DigiPDF não abre ficheiros protegidos. Retira a proteção no programa onde o criaste e tenta outra vez.",
  errBad:"<b>Não foi possível ler «{f}»</b><br>O ficheiro pode estar danificado ou não ser um PDF válido.",
  errBig:"<b>«{f}» é muito grande ({s})</b><br>Ficheiros acima de 50 MB podem esgotar a memória do navegador. Podes tentar, mas se o separador bloquear, divide o ficheiro antes.",
  errNoPdf:"Este ficheiro não é um PDF. Usa a conversão de Excel ou Word para PDF.",
@@ -865,18 +884,18 @@ en:{
  qrT:"Invoices → Excel from the QR code", qrWork:"Reading QR codes…",
  qrSum:"<b>{n} invoice(s) read</b> from {f} file(s) · {d} duplicate(s) · {u} file(s) with a notice.",
  qrHint:"Type in the cells to fix anything, and click a row number to leave that row out. Rows in red are repeated invoices: they are flagged in the “Duplicate of” column. Each region's amounts appear under its own band (Mainland, Madeira, Azores), whatever order they come in inside the QR.",
- qrNoLib:"<b>The QR reader is missing.</b> The file <span class=\"mono\">vendor/jsQR.js</span> is not on the site. Without it I cannot read QR codes in this browser, and I will not fetch it from the internet.",
+ qrNoLib:"<b>The QR reader is missing.</b> The files <span class=\"mono\">vendor/zxing-reader.js</span>, <span class=\"mono\">vendor/zxing_reader.wasm</span>, <span class=\"mono\">vendor/jsQR.js</span> or the <span class=\"mono\">vendor/pdfjs/</span> folder are not on the site. Without them I cannot read QR codes in this browser, and I will not fetch them from the internet.",
  qrNone:"<b>I read no invoice QR code.</b> See the reasons below.",
  qrUnT:"Files with a notice", qrColFile:"File", qrColPage:"Page", qrColDup:"Duplicate", qrColWhy:"Reason",
  qrDupOf:"Yes — same as row {n} ({f})",
  qrR0:"No readable QR code. The invoice may predate 2022, be foreign, or the scan is not sharp enough.",
  qrR1:"It has a QR code, but not the tax code of a Portuguese invoice.",
- qrR2:"I could not open this file (it may be damaged or password-protected).",
+ qrR2:"I could not open this file: it is damaged or is not a valid PDF or image.",
  qrR3:"An image format this browser cannot open. Convert it to PDF, JPG or PNG.",
  qrR4:"Pages with no QR code: {p}. If they are the continuation of an invoice, all is well.",
  qrSheet:"Invoices", qrSheetUn:"Notices",
  qrColNew:"New file name", qrZip:"Renamed files (ZIP)",
- qrHint2:"The last column proposes a new name for each file: issuer tax number - month.year - type - last 5 characters of the document number - total. It follows whatever you correct in the cells.",
+ qrHint2:"The last column proposes a new name for each file: issuer tax number - month.year - type - last 7 characters of the document number - total. It follows whatever you correct in the cells. Rows in yellow have a buyer tax number different from the other invoices: check they belong to this client.",
  qrZipWork:"Preparing the ZIP…", qrZipOk:"ZIP with {n} file(s): {s} flagged in the name (QR unreadable, several invoices or missing data), the rest already with the new name.",
  qrPfxBad:"QR UNREADABLE", qrPfxMulti:"SEVERAL INVOICES", qrPfxInc:"INCOMPLETE DATA",
  qrSrc:"You have documents open in the grid. Where should the invoices be read from?",
@@ -897,7 +916,7 @@ en:{
  moT:"More tools",
  hT:"How it works",
  okLoad:"{n} file(s) loaded.",
- errPwd:"<b>Password-protected PDF</b><br>DigiPDF does not open protected files. Remove the protection in the program that created it and try again.",
+ errPwd:"<b>“{f}” is password-protected</b><br>DigiPDF does not open protected files. Remove the protection in the program that created it and try again.",
  errBad:"<b>Could not read “{f}”</b><br>The file may be damaged or not a valid PDF.",
  errBig:"<b>“{f}” is very large ({s})</b><br>Files over 50 MB may exhaust the browser's memory. You can try, but if the tab freezes, split the file first.",
  errNoPdf:"This file is not a PDF. Use the Excel or Word to PDF conversion instead.",
@@ -921,18 +940,18 @@ es:{
  qrT:"Facturas → Excel por el código QR", qrWork:"Leyendo códigos QR…",
  qrSum:"<b>{n} factura(s) leída(s)</b> en {f} fichero(s) · {d} duplicada(s) · {u} fichero(s) con aviso.",
  qrHint:"Puedes escribir en las celdas para corregir, y hacer clic en el número de una fila para dejarla fuera. Las filas en rojo son facturas repetidas: quedan señaladas en la columna «Duplicada de». Los importes de cada región aparecen en su banda (Continente, Madeira, Azores), sea cual sea el orden en que vienen en el QR.",
- qrNoLib:"<b>Falta el lector de códigos QR.</b> El fichero <span class=\"mono\">vendor/jsQR.js</span> no está en el sitio. Sin él no puedo leer códigos QR en este navegador, y no voy a ir a buscarlo a internet.",
+ qrNoLib:"<b>Falta el lector de códigos QR.</b> Los ficheros <span class=\"mono\">vendor/zxing-reader.js</span>, <span class=\"mono\">vendor/zxing_reader.wasm</span>, <span class=\"mono\">vendor/jsQR.js</span> o la carpeta <span class=\"mono\">vendor/pdfjs/</span> no están en el sitio. Sin ellos no puedo leer códigos QR en este navegador, y no voy a ir a buscarlos a internet.",
  qrNone:"<b>No leí ningún código QR de factura.</b> Mira los motivos abajo.",
  qrUnT:"Ficheros con aviso", qrColFile:"Fichero", qrColPage:"Página", qrColDup:"Duplicada", qrColWhy:"Motivo",
  qrDupOf:"Sí — igual a la fila {n} ({f})",
  qrR0:"Sin código QR legible. La factura puede ser anterior a 2022, extranjera, o el escaneo está poco nítido.",
  qrR1:"Tiene un código QR, pero no es el código fiscal de una factura portuguesa.",
- qrR2:"No pude abrir este fichero (puede estar dañado o protegido con contraseña).",
+ qrR2:"No pude abrir este fichero: está dañado o no es un PDF ni una imagen válida.",
  qrR3:"Formato de imagen que este navegador no sabe abrir. Conviértelo a PDF, JPG o PNG.",
  qrR4:"Páginas sin código QR: {p}. Si son la continuación de una factura, está todo bien.",
  qrSheet:"Facturas", qrSheetUn:"Avisos",
  qrColNew:"Nuevo nombre del fichero", qrZip:"Ficheros renombrados (ZIP)",
- qrHint2:"La última columna propone el nuevo nombre de cada fichero: NIF del emisor - mes.año - tipo - últimos 5 caracteres del n.º del documento - total. Sigue lo que corrijas en las celdas.",
+ qrHint2:"La última columna propone el nuevo nombre de cada fichero: NIF del emisor - mes.año - tipo - últimos 7 caracteres del n.º del documento - total. Sigue lo que corrijas en las celdas. Las filas en amarillo tienen un NIF de adquirente distinto al de las demás facturas: confirma si son de este cliente.",
  qrZipWork:"Preparando el ZIP…", qrZipOk:"ZIP con {n} fichero(s): {s} con aviso en el nombre (QR ilegible, varias facturas o datos que faltan) y el resto ya con el nombre nuevo.",
  qrPfxBad:"QR ILEGIBLE", qrPfxMulti:"VARIAS FACTURAS", qrPfxInc:"DATOS INCOMPLETOS",
  qrSrc:"Tienes documentos abiertos en la cuadrícula. ¿De dónde quieres leer las facturas?",
@@ -953,7 +972,7 @@ es:{
  moT:"Más herramientas",
  hT:"Cómo funciona",
  okLoad:"{n} fichero(s) cargado(s).",
- errPwd:"<b>PDF protegido con contraseña</b><br>DigiPDF no abre ficheros protegidos. Quita la protección en el programa donde lo creaste e inténtalo otra vez.",
+ errPwd:"<b>«{f}» está protegido con contraseña</b><br>DigiPDF no abre ficheros protegidos. Quita la protección en el programa donde lo creaste e inténtalo otra vez.",
  errBad:"<b>No pude leer «{f}»</b><br>El fichero puede estar dañado o no ser un PDF válido.",
  errBig:"<b>«{f}» es muy grande ({s})</b><br>Los ficheros de más de 50 MB pueden agotar la memoria del navegador. Puedes intentarlo, pero si la pestaña se bloquea, divide el fichero antes.",
  errNoPdf:"Este fichero no es un PDF. Usa la conversión de Excel o Word a PDF.",
@@ -969,10 +988,18 @@ es:{
 let LANG="pt";
 function t(k,vars){
   let s=(I18N[LANG]&&I18N[LANG][k])!=null?I18N[LANG][k]:(I18N.pt[k]!=null?I18N.pt[k]:k);
-  if(vars) for(const v in vars) s=s.split("{"+v+"}").join(vars[v]);
+  if(vars) for(const v in vars) s=s.split("{"+v+"}").join(escT(vars[v]));
   return s;
 }
-function tp(k,vars){ return String(t(k,vars)).replace(/<[^>]*>/g,""); }
+/* t() devolve HTML (os textos da app têm <b>, <br>…): as variáveis são dados e vão sempre escapadas.
+   tp() devolve TEXTO simples, para textContent/title: tira as etiquetas do molde e põe as variáveis tal e qual. */
+function escT(x){ return String(x==null?"":x).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function tp(k,vars){
+  let s=(I18N[LANG]&&I18N[LANG][k])!=null?I18N[LANG][k]:(I18N.pt[k]!=null?I18N.pt[k]:k);
+  s=String(s).replace(/<[^>]*>/g,"").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"');
+  if(vars) for(const v in vars) s=s.split("{"+v+"}").join(String(vars[v]==null?"":vars[v]));
+  return s;
+}
 
 /* ---------------- 2. ícones (linha, 1.75) ---------------- */
 const SVG=(p,s)=>`<svg width="${s||17}" height="${s||17}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
@@ -1047,7 +1074,30 @@ function dl(blob,name){
 function baseName(n){ return String(n||"documento").replace(/\.[^.]+$/,""); }
 
 /* ---------------- 4. arranque das bibliotecas locais ---------------- */
-pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
+/* pdf.js 6.5.438 (legacy) é um módulo: carrega-se uma vez com import() dinâmico, da pasta vendor/ */
+let pdfjsLib = null;
+const PDFJS_READY = import("./vendor/pdfjs/pdf.min.js").then(m=>{
+  m.GlobalWorkerOptions.workerSrc = "vendor/pdfjs/pdf.worker.min.js";
+  pdfjsLib = m; window.pdfjsLib = m; return true;
+}).catch(e=>{ console.error(e); return false; });
+const PDF_OPTS = { isEvalSupported:false, wasmUrl:"vendor/pdfjs/wasm/", verbosity:0 };
+async function needPdf(){ return await PDFJS_READY; }
+/* mensagem clara, com o nome do ficheiro, quando um PDF, Excel ou Word não abre */
+async function errFile(f, e, kind){
+  const name = (f && f.name) || "";
+  if(f && f.size===0){ toast(t("errVazio",{f:name}),"err"); return; }
+  const nm = (e && e.name) || "", ms = String((e && e.message) || e || "");
+  if(kind==="pdf"){
+    if(nm==="PasswordException" || /password/i.test(ms)) toast(t("errPwd",{f:name}),"err");
+    else toast(t("errBad",{f:name}),"err");
+    return;
+  }
+  /* um .xlsx/.docx com palavra-passe é guardado noutro formato de contentor (começa por D0 CF 11 E0) */
+  let cfb = false;
+  try{ const h = new Uint8Array(await f.slice(0,4).arrayBuffer()); cfb = h[0]===0xD0 && h[1]===0xCF && h[2]===0x11 && h[3]===0xE0; }catch(x){}
+  if(/password/i.test(ms) || (cfb && /\.(xlsx|xlsm|docx)$/i.test(name))){ toast(t("errPwdO",{f:name}),"err"); return; }
+  toast(t(kind==="xls"?"errBadX":"errBadW",{f:name}),"err");
+}
 const PDFDoc   = PDFLib.PDFDocument;
 const degrees  = PDFLib.degrees;
 
@@ -1115,11 +1165,12 @@ async function addFiles(list){
   }
   if(!pdfs.length) return;
 
-  progOn(t("wLoad",{f:pdfs[0].name}));
+  if(!(await needPdf())){ toast(t("errLib"),"err",15000); return; }
+  progOn(tp("wLoad",{f:pdfs[0].name}));
   let ok=0;
   for(let i=0;i<pdfs.length;i++){
     const f = pdfs[i];
-    progSet(i, pdfs.length, t("wLoad",{f:f.name}));
+    progSet(i, pdfs.length, tp("wLoad",{f:f.name}));
     await paint();
     if(f.size > MAXB) toast(t("errBig",{f:f.name,s:fmtBytes(f.size)}),"warn");
     const jaAberto = DOCS.some(x=>x.name===f.name && x.size===f.size);
@@ -1127,7 +1178,7 @@ async function addFiles(list){
       const buf = new Uint8Array(await f.arrayBuffer());
       /* pdf.js consome (transfere) o buffer: guardamos uma cópia para o pdf-lib */
       const keep = buf.slice(0);
-      const js = await pdfjsLib.getDocument({data:buf, isEvalSupported:false}).promise;
+      const js = await pdfjsLib.getDocument(Object.assign({data:buf}, PDF_OPTS)).promise;
       const d = { id:"d"+(++DID), name:f.name, size:f.size, bytes:keep, js:js, n:js.numPages,
                   color: COLORS[(DID-1)%COLORS.length] };
       DOCS.push(d);
@@ -1135,9 +1186,7 @@ async function addFiles(list){
       if(jaAberto) toast(t("dupFile",{f:f.name}),"warn",9000);
       ok++;
     }catch(e){
-      const nm = (e && e.name) || "";
-      if(nm==="PasswordException" || /password/i.test(String(e && e.message))) toast(t("errPwd"),"err");
-      else toast(t("errBad",{f:f.name}),"err");
+      errFile(f, e, "pdf");
     }
   }
   progOff();
@@ -1163,7 +1212,7 @@ function thumbFor(p){
     c.width = Math.max(1,Math.ceil(vp.width)); c.height = Math.max(1,Math.ceil(vp.height));
     const cx = c.getContext("2d");
     cx.fillStyle="#fff"; cx.fillRect(0,0,c.width,c.height);
-    await page.render({canvasContext:cx, viewport:vp}).promise;
+    await page.render({canvas:c, canvasContext:cx, viewport:vp}).promise;
     return { url:c.toDataURL("image/jpeg",0.74), w:c.width, h:c.height };
   })().catch(()=>null);
   THUMB.set(k,pr);
@@ -1248,7 +1297,7 @@ function render(){
   g.innerHTML=""; g.appendChild(frag);
   syncBar();
 }
-function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function esc(s){ return escT(s); }
 
 function syncBar(){
   const n = SEL.size, np = PAGES.length;
@@ -2215,7 +2264,7 @@ function previewGrid(pages, opts){
 
   function draw(){
     const st = state[sel];
-    info.textContent = t("pvRows",{r:st.rows.length, c:st.rows.reduce((a,r)=>Math.max(a,r.length),0)});
+    info.textContent = tp("pvRows",{r:st.rows.length, c:st.rows.reduce((a,r)=>Math.max(a,r.length),0)});
     const tb = el("table","pv");
     const tbody = el("tbody");
     st.rows.forEach((r,ri)=>{
@@ -2449,7 +2498,7 @@ function xlsToPdfDialog(file){
       m.close();
       buildSheetPdf(file, use, opt);
     });
-  }).catch(e=>{ console.error(e); toast(t("errBad",{f:file.name}),"err"); });
+  }).catch(e=>{ console.error(e); errFile(file, e, "xls"); });
 }
 async function buildSheetPdf(file, sheets, opt){
   progOn(t("wBuild"));
@@ -2538,7 +2587,7 @@ async function buildSheetPdf(file, sheets, opt){
     const name = baseName(file.name)+".pdf";
     dl(new Blob([bytes],{type:"application/pdf"}), name);
     toast(t("okConv",{f:name}),"ok");
-  }catch(e){ console.error(e); toast(t("errBad",{f:file.name}),"err"); }
+  }catch(e){ console.error(e); errFile(file, e, "xls"); }
   progOff();
 }
 
@@ -2667,7 +2716,7 @@ async function buildDocxPdf(file, szName, ori){
     const name = baseName(file.name)+".pdf";
     dl(new Blob([bytes],{type:"application/pdf"}), name);
     toast(t("okConv",{f:name}),"ok");
-  }catch(e){ console.error(e); toast(t("errBad",{f:file.name}),"err"); }
+  }catch(e){ console.error(e); errFile(file, e, "doc"); }
   progOff();
 }
 
@@ -2764,7 +2813,7 @@ async function doCompress(q,dpi,bw){
       const c=document.createElement("canvas");
       c.width=Math.max(1,Math.ceil(vp.width)); c.height=Math.max(1,Math.ceil(vp.height));
       const cx=c.getContext("2d",{willReadFrequently:bw}); cx.fillStyle="#fff"; cx.fillRect(0,0,c.width,c.height);
-      await jp.render({canvasContext:cx, viewport:vp}).promise;
+      await jp.render({canvas:c, canvasContext:cx, viewport:vp}).promise;
       const pw = vp.width/sc, ph = vp.height/sc;
       const pgn = pdf.addPage([pw,ph]);
       if(bw){
@@ -3001,9 +3050,36 @@ function parseAtQr(txt){
   return o;
 }
 
-let QRNATIVE = null, QRINIT = false;
+/* carrega um script local de vendor/ só quando faz falta (nada vem da internet) */
+function addScript(src){
+  return new Promise((res,rej)=>{
+    const s = document.createElement("script");
+    s.src = src; s.async = true;
+    s.onload = ()=>res(src); s.onerror = ()=>{ s.remove(); rej(new Error(src)); };
+    document.head.appendChild(s);
+  });
+}
+const QRLOADING = {};
+async function qrLoad(src, ok){
+  if(ok()) return true;
+  if(!QRLOADING[src]) QRLOADING[src] = addScript(src).then(()=>ok(), ()=>false);
+  return await QRLOADING[src];
+}
+/* ---- leitor de QR ----
+   1.º ZXing (C++ em WebAssembly, local em vendor/): lê digitalizações e fotografias que o
+       jsQR não consegue. 2.º, se o ZXing não arrancar neste navegador: detetor nativo e jsQR. */
+let QRNATIVE = null, QRINIT = false, QRZX = false;
 async function qrInit(){
   if(QRINIT) return; QRINIT = true;
+  try{
+    if(await qrLoad("vendor/zxing-reader.js", ()=>!!window.ZXingWASM)){
+      await window.ZXingWASM.prepareZXingModule({
+        overrides:{ locateFile:(p)=>"vendor/"+p }, fireImmediately:true });
+      QRZX = true;
+    }
+  }catch(e){ QRZX = false; }
+  if(QRZX) return;
+  await qrLoad("vendor/jsQR.js", ()=>!!window.jsQR);
   try{
     if("BarcodeDetector" in window){
       const fm = await window.BarcodeDetector.getSupportedFormats();
@@ -3011,15 +3087,95 @@ async function qrInit(){
     }
   }catch(e){ QRNATIVE = null; }
 }
-async function qrDetect(cv){
-  const out = [];
+function qrCx(cv){ return cv.getContext("2d",{willReadFrequently:true}); }
+async function qrZx(im, bin){
+  try{
+    const r = await window.ZXingWASM.readBarcodes(im, { formats:["QRCode"], tryHarder:true, tryRotate:true,
+      tryInvert:false, tryDownscale:true, binarizer:bin||"LocalAverage", maxNumberOfSymbols:6 });
+    const out = []; for(const c of r) if(c && c.text) out.push(c.text);
+    return out;
+  }catch(e){ return []; }
+}
+/* tons de cinzento de um ImageData */
+function qrGray(im){
+  const d = im.data, n = im.width*im.height, g = new Uint8Array(n);
+  for(let i=0,j=0;i<n;i++,j+=4) g[i] = (d[j]*77 + d[j+1]*150 + d[j+2]*29) >> 8;
+  return g;
+}
+/* média numa janela quadrada de raio r (imagem integral) */
+function qrBoxMean(g, W, H, r){
+  /* somas em inteiros de 32 bits: metade da memória e mais rápido que em vírgula flutuante.
+     As somas acumuladas podem dar a volta (mod 2^32), mas a soma de cada janela sai exata. */
+  const W1 = W+1, S = new Uint32Array(W1*(H+1));
+  for(let y=0;y<H;y++){ let row = 0; const o = (y+1)*W1, p = y*W1, q = y*W;
+    for(let x=0;x<W;x++){ row += g[q+x]; S[o+x+1] = S[p+x+1] + row; } }
+  const out = new Uint8Array(W*H);
+  const xa = Math.min(r, W), xb = Math.max(xa, W-r), full = 2*r+1;       /* [xa,xb): janela inteira, sem cortes */
+  for(let y=0;y<H;y++){ const y0 = Math.max(0,y-r), y1 = Math.min(H,y+r+1), a = y1*W1, b = y0*W1, hh = y1-y0, q = y*W;
+    for(let x=0;x<xa;x++){ const x1 = Math.min(W,x+r+1);
+      out[q+x] = ((S[a+x1] - S[b+x1] - S[a] + S[b]) >>> 0) / (hh*x1); }
+    const ar = hh*full;
+    for(let x=xa;x<xb;x++){
+      out[q+x] = ((S[a+x+r+1] - S[b+x+r+1] - S[a+x-r] + S[b+x-r]) >>> 0) / ar; }
+    for(let x=xb;x<W;x++){ const x0 = Math.max(0,x-r), x1 = Math.min(W,x+r+1);
+      out[q+x] = ((S[a+x1] - S[b+x1] - S[a+x0] + S[b+x0]) >>> 0) / (hh*(x1-x0)); } }
+  return out;
+}
+function qrToIm(g, W, H){
+  const im = new ImageData(W, H), d = im.data;
+  for(let i=0,j=0;i<W*H;i++,j+=4){ d[j] = d[j+1] = d[j+2] = g[i]; d[j+3] = 255; }
+  return im;
+}
+/* preto e branco com limiar local: resolve sombras, papel térmico gasto e fotos com pouca luz */
+/* «s» já vem suavizado (calcula-se uma vez e serve para as várias janelas) */
+function qrAdaptive(s, W, H, win, c){
+  c = c==null ? 8 : c;
+  const m = qrBoxMean(s, W, H, win>>1);
+  const o = new Uint8Array(W*H);
+  for(let i=0;i<W*H;i++) o[i] = s[i] < m[i]-c ? 0 : 255;
+  return o;
+}
+/* devolve todos os textos de QR encontrados nesta imagem; «fundo» liga as tentativas caras */
+async function qrDetect(cv, fundo, leve){
+  const out = []; const add = l=>{ for(const x of l) if(out.indexOf(x)<0) out.push(x); };
+  const hasAt = ()=>out.some(x=>parseAtQr(x));
+  if(QRZX){
+    const W = cv.width, H = cv.height;
+    const im = qrCx(cv).getImageData(0,0,W,H);
+    add(await qrZx(im, "LocalAverage"));
+    if(hasAt()) return out;
+    const g = qrGray(im);
+    const s1 = qrBoxMean(g, W, H, 1);
+    add(await qrZx(qrToIm(s1, W, H), "GlobalHistogram"));
+    if(hasAt() || !fundo) return out;
+    if(leve && !window.__qrFull) return out;     /* página sem imagens: já se tentou tudo o que pode servir */
+    /* ampliar e limpar: 1x, 2x e 3x, enquanto a imagem não ficar grande de mais */
+    for(const k of [1,2,3]){
+      if(W*k*H*k > 22e6 || Math.max(W,H)*k > 9000) break;
+      let ss = s1, w = W, h = H;
+      if(k>1){
+        const up = document.createElement("canvas"); up.width = W*k; up.height = H*k;
+        const ux = qrCx(up); ux.imageSmoothingEnabled = true; ux.imageSmoothingQuality = "high";
+        ux.drawImage(cv, 0, 0, up.width, up.height);
+        const ui = ux.getImageData(0,0,up.width,up.height);
+        w = up.width; h = up.height; const gg = qrGray(ui); up.width = up.height = 0;
+        add(await qrZx(ui, "LocalAverage")); if(hasAt()) return out;
+        ss = qrBoxMean(gg, w, h, k-1);
+      }
+      for(const win of [41,91]){
+        add(await qrZx(qrToIm(qrAdaptive(ss, w, h, win*k), w, h), "LocalAverage"));
+        if(hasAt()) return out;
+      }
+      await yield_();
+    }
+    return out;
+  }
   if(QRNATIVE){
     try{ const r = await QRNATIVE.detect(cv); for(const c of r) if(c.rawValue) out.push(c.rawValue); }catch(e){}
     if(out.length) return out;
   }
   if(window.jsQR){
-    const cx = cv.getContext("2d",{willReadFrequently:true});
-    const im = cx.getImageData(0,0,cv.width,cv.height);
+    const im = qrCx(cv).getImageData(0,0,cv.width,cv.height);
     const r = window.jsQR(im.data, im.width, im.height, {inversionAttempts:"dontInvert"});
     if(r){
       let d = r.data;
@@ -3031,40 +3187,58 @@ async function qrDetect(cv){
   }
   return out;
 }
-/* procura na imagem inteira; se «fundo», também em nove recortes sobrepostos,
-   que é o que apanha um QR pequeno numa página grande ou numa fotografia */
-async function qrScan(cv, fundo){
+/* procura na imagem inteira; se «fundo», insiste: com o ZXing amplia e limpa a imagem,
+   sem ele recorta em nove bocados sobrepostos */
+async function qrScan(cv, fundo, leve){
   const at = []; let other = false;
   const add = list=>{ for(const x of list){ if(parseAtQr(x)){ if(at.indexOf(x)<0) at.push(x); } else other = true; } };
-  add(await qrDetect(cv));
-  if(at.length || !fundo) return { at:at, other:other };
+  add(await qrDetect(cv, fundo, leve));
+  if(at.length || !fundo || QRZX) return { at:at, other:other };
   const W = cv.width, H = cv.height;
   const sw = Math.ceil(W*0.6), sh = Math.ceil(H*0.6);
   const k = Math.max(sw,sh) < 1600 ? 2 : 1;
   const tile = document.createElement("canvas"); tile.width = sw*k; tile.height = sh*k;
-  const tx = tile.getContext("2d",{willReadFrequently:true});
+  const tx = qrCx(tile);
   for(const fy of [0,0.2,0.4]) for(const fx of [0,0.2,0.4]){
     tx.fillStyle = "#fff"; tx.fillRect(0,0,tile.width,tile.height);
     tx.drawImage(cv, Math.round(W*fx), Math.round(H*fy), sw, sh, 0, 0, tile.width, tile.height);
-    add(await qrDetect(tile));
+    add(await qrDetect(tile, false));
     if(at.length){ tile.width = tile.height = 0; return { at:at, other:other }; }
   }
   tile.width = tile.height = 0;
   return { at:at, other:other };
 }
+/* verdadeiro só se a página não tiver NENHUMA imagem (nem máscaras, nem imagens embutidas) */
+let QRIMGOPS = null;
+async function qrSemImagens(page){
+  try{
+    if(!QRIMGOPS){
+      QRIMGOPS = new Set(); const O = pdfjsLib.OPS || {};
+      for(const k of Object.keys(O)) if(/image/i.test(k)) QRIMGOPS.add(O[k]);
+      if(!QRIMGOPS.size) return false;
+    }
+    const ops = await page.getOperatorList();
+    if(!ops || !ops.fnArray) return false;
+    for(let i=0;i<ops.fnArray.length;i++) if(QRIMGOPS.has(ops.fnArray[i])) return false;
+    return true;
+  }catch(e){ return false; }                    /* na dúvida, faz-se o trabalho completo */
+}
 async function qrPdfPage(page){
   const base = page.getViewport({scale:1});
   const md = Math.max(base.width, base.height);
   const res = { at:[], other:false };
-  const scales = [Math.min(2.5, 2600/md), Math.min(4.2, 3800/md)];
+  /* com o ZXing basta ~150 ppp à primeira; a segunda passagem (300 ppp) só se a primeira falhar */
+  const scales = QRZX ? [Math.min(2.1, 2200/md), Math.min(4.2, 3800/md)]
+                      : [Math.min(2.5, 2600/md), Math.min(4.2, 3800/md)];
   for(let s=0;s<scales.length;s++){
     const vp = page.getViewport({scale:scales[s]});
     const cv = document.createElement("canvas");
     cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
-    const cx = cv.getContext("2d",{willReadFrequently:true});
+    const cx = qrCx(cv);
     cx.fillStyle = "#fff"; cx.fillRect(0,0,cv.width,cv.height);
-    await page.render({canvasContext:cx, viewport:vp}).promise;
-    const q = await qrScan(cv, s===scales.length-1);
+    await page.render({canvas:cv, canvasContext:cx, viewport:vp}).promise;
+    const ultima = s===scales.length-1;
+    const q = await qrScan(cv, ultima, ultima && await qrSemImagens(page));
     cv.width = cv.height = 0;
     if(q.other) res.other = true;
     if(q.at.length){ res.at = q.at; break; }
@@ -3093,7 +3267,23 @@ async function qrImageCanvas(f){
   if(src.close) src.close();
   return cv;
 }
-async function qrOne(it, name, rows, un){
+
+/* um só «motor» de PDF para todos os ficheiros da leitura */
+let QRPW = null;
+function qrPdfWorker(){
+  try{ if(!QRPW || QRPW.destroyed) QRPW = new pdfjsLib.PDFWorker({name:"digipdf-qr"}); }catch(e){ QRPW = null; }
+  return QRPW || undefined;
+}
+/* cancelar: o botão levanta a bandeira; a leitura pára entre páginas e entre ficheiros */
+let QRSTOP = false, QRBUSY = false; const QRABORT = {abort:true}, QREMPTY = {empty:true};
+function qrWhy(it, e){
+  if(e===QREMPTY || (it && !it.doc && it.size===0)) return "qrR6";
+  const nm = (e && e.name) || "";
+  if(nm==="PasswordException" || /password/i.test(String(e && e.message))) return "qrR5";
+  return "qrR2";
+}
+async function qrOne(it, name, rows, un, prog){
+  prog = prog || function(){};
   const seen = new Set(); let got = 0;
   const take = (list, page)=>{
     let n = 0;
@@ -3105,6 +3295,7 @@ async function qrOne(it, name, rows, un){
     }
     return n;
   };
+  if(!it.doc && it.size===0) throw QREMPTY;
   if(it.doc || qrIsPdf(it)){
     let js = null, own = false, idxs = null;
     if(it.doc){
@@ -3113,18 +3304,23 @@ async function qrOne(it, name, rows, un){
       if(!idxs.length) idxs = null;
     } else {
       const buf = new Uint8Array(await it.arrayBuffer());
-      js = await pdfjsLib.getDocument({data:buf, isEvalSupported:false}).promise; own = true;
+      js = await pdfjsLib.getDocument(Object.assign({data:buf, worker:qrPdfWorker()}, PDF_OPTS)).promise; own = true;
     }
     if(!idxs){ idxs = []; for(let k=0;k<js.numPages;k++) idxs.push(k); }
     let other = false; const semQr = [];
-    for(const k of idxs){
-      const page = await js.getPage(k+1);
-      const r = await qrPdfPage(page);
-      if(!take(r.at, k+1)) semQr.push(k+1);
-      if(r.other) other = true;
-      await yield_();
-    }
-    if(own){ try{ await js.destroy(); }catch(e){} }
+    try{
+      for(let q=0;q<idxs.length;q++){
+        if(QRSTOP) throw QRABORT;
+        const k = idxs[q];
+        if(idxs.length>1) prog(q+1, idxs.length);
+        const page = await js.getPage(k+1);
+        const r = await qrPdfPage(page);
+        if(!take(r.at, k+1)) semQr.push(k+1);
+        if(r.other) other = true;
+        if(own){ try{ page.cleanup(); }catch(e){} }
+        await yield_();
+      }
+    } finally { if(own){ try{ await js.destroy(); }catch(e){} } }
     if(!got) un.push({ file:name, page:"", why:other?"qrR1":"qrR0" });
     else if(semQr.length) un.push({ file:name, page:semQr.join(", "), why:"qrR4" });
     return;
@@ -3136,29 +3332,55 @@ async function qrOne(it, name, rows, un){
   take(r.at, "");
   if(!got) un.push({ file:name, page:"", why:r.other?"qrR1":"qrR0" });
 }
-async function qrRun(items){
-  if(!items || !items.length) return;
-  await qrInit();
-  if(!QRNATIVE && !window.jsQR){
-    const m = bigModal(t("qrT"));
-    m.body.innerHTML = '<div class="note w">'+t("qrNoLib")+'</div>';
-    m.btn(t("close"),"g",m.close);
-    return;
-  }
-  const rows = [], un = [];
-  progOn(tp("qrWork"));
-  for(let i=0;i<items.length;i++){
-    const it = items[i], name = it.doc ? it.doc.name : it.name;
-    progSet(i, items.length, tp("qrWork")+" "+name);
-    await paint();
-    const un0 = un.length;
-    try{ await qrOne(it, name, rows, un); }
-    catch(e){ console.error(e); un.push({ file:name, page:"", why:"qrR2" }); }
-    for(let q=un0; q<un.length; q++) un[q].src = it;
-  }
-  progOff();
-  qrPreview(rows, un, items.length);
+function qrCancelBtn(on){
+  const b = $("progCancel"); if(!b) return;
+  b.classList.toggle("hidden", !on); b.disabled = false; b.textContent = tp("qrCancel");
+  b.onclick = on ? (()=>{ QRSTOP = true; b.disabled = true; b.textContent = tp("qrCancelling"); }) : null;
 }
+async function qrRun(items){
+  if(!items || !items.length || QRBUSY) return;
+  QRBUSY = true;
+  try{
+    progOn(tp("qrLibs"));
+    await qrInit();
+    const needsPdf = items.some(it=>!it.doc && qrIsPdf(it));
+    const pdfOk = !needsPdf || await needPdf();
+    if((!QRZX && !QRNATIVE && !window.jsQR) || !pdfOk){
+      progOff();
+      const m = bigModal(t("qrT"));
+      m.body.innerHTML = '<div class="note w">'+t("qrNoLib")+'</div>';
+      m.btn(t("close"),"g",m.close);
+      return;
+    }
+    const rows = [], un = [];
+    QRSTOP = false; let feitos = 0;
+    qrCancelBtn(true);
+    for(let i=0;i<items.length;i++){
+      if(QRSTOP) break;
+      const it = items[i], name = it.doc ? it.doc.name : it.name;
+      progSet(i, items.length, tp("qrWork")+" "+name);
+      await paint();
+      const un0 = un.length, rows0 = rows.length;
+      let lastP = 0;
+      const prog = (p, n)=>{ const now = Date.now(); if(now-lastP<120 && p<n) return; lastP = now;
+        progSet(i, items.length, tp("qrWork")+" "+name+" — "+tp("qrPg",{p:p,n:n})); };
+      try{ await qrOne(it, name, rows, un, prog); feitos++; }
+      catch(e){
+        if(e===QRABORT){ rows.length = rows0; un.length = un0; break; }   /* ficheiro a meio: não conta */
+        if(e!==QREMPTY) console.error(e);
+        un.push({ file:name, page:"", why:qrWhy(it, e) }); feitos++;
+      }
+      for(let q=un0; q<un.length; q++) un[q].src = it;
+    }
+    qrCancelBtn(false);
+    progOff();
+    const cancelado = QRSTOP; QRSTOP = false;
+    if(cancelado && !rows.length && !un.length){ toast(t("qrCancelled0"),"warn",7000); return; }   /* nada lido: fica tudo como estava */
+    qrPreview(rows, un, feitos);
+    if(cancelado) toast(t("qrCancelled",{a:feitos, n:items.length}),"warn",9000);
+  } finally { qrCancelBtn(false); QRBUSY = false; }
+}
+
 function qrInvoices(){
   const pick = ()=>{
     const inp = document.createElement("input");
@@ -3186,6 +3408,15 @@ function qrKey(f){
   if(hh && hh!=="0") return String(f.A||"").trim()+"|H|"+hh;
   return String(f.A||"").trim()+"|G|"+String(f.G||"").trim()+"|"+String(f.F||"").trim();
 }
+/* adquirente: o NIF (campo B) mais frequente é o do cliente; as faturas com outro NIF ficam assinaladas */
+function qrMarkBuyer(list){
+  const cnt = new Map();
+  list.forEach(r=>{ const b = String(r.f.B||"").trim(); cnt.set(b, (cnt.get(b)||0)+1); });
+  let top = "", n = 0;
+  cnt.forEach((v,b)=>{ if(v>n){ n = v; top = b; } });
+  list.forEach(r=>{ const b = String(r.f.B||"").trim(); r.oth = (list.length>1 && n>1 && b!==top) ? top : ""; });
+}
+function qrBuyerTxt(r){ return r.oth ? tp("qrBuyerOf",{ b:String(r.f.B||"").trim()||"—", m:r.oth }) : ""; }
 function qrMarkDups(list){
   const first = new Map();
   list.forEach((r,i)=>{
@@ -3228,7 +3459,7 @@ function qrOutCount(list){ let n = 0; for(const r of list) n = Math.max(n, qrBlo
 function qrRegions(list){ const g = ['con','mad','aco']; for(let i=1;i<=qrOutCount(list);i++) g.push('out'+i); return g; }
 const QRREG = /^(con|mad|aco|out[1-3]):(\d)$/;
 
-/* novo nome: NIF emitente - mês.ano - tipo - 5 últimos caracteres do n.º do documento
+/* novo nome: NIF emitente - mês.ano - tipo - 7 últimos caracteres do n.º do documento
    (só os caracteres proibidos num nome de ficheiro viram «.»; letras, espaços e o resto
    ficam como estão; se faltarem caracteres, acrescentam-se zeros à frente) - total. */
 function qrNewName(f){
@@ -3238,7 +3469,7 @@ function qrNewName(f){
   if(!A || !D || !G || !/^\d{8}$/.test(F) || !/^-?\d+(\.\d+)?$/.test(O)) return "";
   const mes = F.slice(4,6)+"."+F.slice(0,4);
   const ILL = /[\\\/:*?"<>|\u0000-\u001f]/;
-  const id = Array.from(G).slice(-5).map(c=>ILL.test(c)?".":c).join("").padStart(5,"0");
+  const id = Array.from(G).slice(-7).map(c=>ILL.test(c)?".":c).join("").padStart(7,"0");
   const tot = String(parseFloat(O)).replace(".",",");
   return [A, mes, D, id, tot].join(" - ");
 }
@@ -3284,11 +3515,11 @@ async function qrZip(k, un){
       const orig = u.src.doc ? u.src.doc.name : u.src.name;
       await put(zip, u.src, tp("qrPfxBad")+" - "+semExt(orig), true);
     }
-    if(!n){ progOff(); toast(tp("qrZipOk",{n:0,s:0}),"warn",9000); return; }
+    if(!n){ progOff(); toast(t("qrZipOk",{n:0,s:0}),"warn",9000); return; }
     const blob = await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:3}});
     const now = new Date(), p2 = x=>String(x).padStart(2,"0");
     dl(blob, "faturas-renomeadas-"+now.getFullYear()+"-"+p2(now.getMonth()+1)+"-"+p2(now.getDate())+".zip");
-    toast(tp("qrZipOk",{n:n,s:aviso}),"ok",9000);
+    toast(t("qrZipOk",{n:n,s:aviso}),"ok",9000);
   }catch(e){ console.error(e); toast(t("errBad",{f:"ZIP"}),"err"); }
   progOff();
 }
@@ -3299,7 +3530,7 @@ function qrPreviewCols(L, list){
   for(const g of qrRegions(list)) for(let i=1;i<=8;i++) add(g+':'+i,g,i===1?'code':'money',L.reg[i-1]);
   ['L','M','N','O','P'].forEach((k,i)=>add(k,'tot','money',L.tot[i]));
   ['Q','R'].forEach((k,i)=>add(k,'val','text',L.val[i]));
-  add('S','obs','text',L.obs[0]); add('page','obs','ro',L.obs[1]); add('dup','obs','ro',L.obs[2]); add('newname','obs','ro',L.obs[3]);
+  add('S','obs','text',L.obs[0]); add('page','obs','ro',L.obs[1]); add('dup','obs','ro',L.obs[2]); add('buyer','obs','ro',tp('qrColBuyer')); add('newname','obs','ro',L.obs[3]);
   return c;
 }
 function qrCellGet(r, cd, k, all){
@@ -3310,6 +3541,7 @@ function qrCellGet(r, cd, k, all){
     const o = (r.dup>=0 && k) ? k[r.dup] : null;
     return {val: o ? tp("qrDupOf",{n:(all ? all.indexOf(o) : r.dup)+1, f:o.file}) : '', editable:false};
   }
+  if(key==='buyer') return {val: qrBuyerTxt(r), editable:false};
   if(key==='newname') return {val: qrNewName(r.f)||'', editable:false};
   const mreg = key.match(QRREG);
   if(mreg){
@@ -3355,9 +3587,10 @@ function qrPreview(rows, un, nFiles){
   const PL = QRX[LANG] || QRX.pt;
   const bandOf = {}; QX_BANDS.forEach(b=>{ bandOf[b.k]=b; });
   function draw(){
-    const k = kept(); qrMarkDups(k);
+    const k = kept(); qrMarkDups(k); qrMarkBuyer(k);
     const COLS = qrPreviewCols(PL, rows);
-    sum.innerHTML = t("qrSum",{ n:k.length, f:nFiles, d:k.filter(r=>r.dup>=0).length, u:un.length });
+    const nOth = k.filter(r=>r.oth).length;
+    sum.innerHTML = t("qrSum",{ n:k.length, f:nFiles, d:k.filter(r=>r.dup>=0).length, u:un.length }) + (nOth ? t("qrSumB",{ b:nOth }) : "");
     const tb = el("table","pv"), bd = el("tbody");
     /* linha 1: bandas por grupo */
     const h1 = el("tr","head");
@@ -3392,16 +3625,21 @@ function qrPreview(rows, un, nFiles){
       let tdNew = null;
       const refreshName = ()=>{ if(tdNew) tdNew.textContent = qrNewName(r.f); };
       for(const cd of COLS){
-        const g = isOff && cd.key==='dup' ? {val:'',editable:false} : qrCellGet(r, cd, k, rows);
+        const oth = !isOff && !(r.dup>=0) && !!r.oth;
+        const g = isOff && (cd.key==='dup' || cd.key==='buyer') ? {val:'',editable:false} : qrCellGet(r, cd, k, rows);
         const td = el("td",null,esc(g.val));
         if(g.region) td.style.background = "color-mix(in srgb,#"+bandOf[cd.grp].sub+" 50%,transparent)";
         if(g.editable){ td.contentEditable="true"; td.spellcheck=false; td.oninput = ()=>{ g.set(td.textContent); refreshName(); }; }
         else td.style.color = "var(--muted)";
         if(cd.key==='newname') tdNew = td;
+        if(cd.key==='B' && g.editable){ const b0 = String(g.val); td.onblur = ()=>{ if(td.textContent!==b0) draw(); }; }   /* NIF adquirente corrigido: refaz os avisos */
+        if(oth && cd.key==='B'){ td.classList.add('bn'); td.title = qrBuyerTxt(r); }
+        if(oth && cd.key==='buyer') td.classList.add('by');
         if(cd.key==='file') td.style.cssText += ";position:sticky;left:36px;z-index:1;background:var(--card);box-shadow:1px 0 0 var(--line)";
         tr.appendChild(td);
       }
       if(!isOff && r.dup>=0) tr.style.background = "color-mix(in srgb,var(--err) 12%,transparent)";
+      else if(!isOff && r.oth) tr.classList.add("oth");
       bd.appendChild(tr);
     });
     tb.appendChild(bd);
@@ -3553,13 +3791,13 @@ async function qrBuildXlsx(k, un){
   for(const g of REGS) for(let i=1;i<=8;i++) add(g+':'+i,g,i===1?'center':'money',i===1?12:13);
   add('L','tot','money',15); add('M','tot','money',15); add('N','tot','money',15); add('O','tot','money',16); add('P','tot','money',14);
   add('Q','val','center',10); add('R','val','center',13);
-  add('S','obs','text',24); add('page','obs','center',8); add('dup','obs','dup',26); add('newname','obs','text',40);
+  add('S','obs','text',24); add('page','obs','center',8); add('dup','obs','dup',26); add('buyer','obs','dup',38); add('newname','obs','text',40);
   /* sub-cabeçalhos por coluna */
   const subLabel={}; L.doc.forEach((x,i)=>subLabel[['file','A','B','C','D','E','F','G','H'][i]]=x);
   for(const g of REGS) for(let i=1;i<=8;i++) subLabel[g+':'+i]=L.reg[i-1];
   ['L','M','N','O','P'].forEach((c,i)=>subLabel[c]=L.tot[i]);
   ['Q','R'].forEach((c,i)=>subLabel[c]=L.val[i]);
-  ['S','page','dup','newname'].forEach((c,i)=>subLabel[c]=L.obs[i]);
+  ['S','page','dup','newname'].forEach((c,i)=>subLabel[c]=L.obs[i]); subLabel['buyer']=tp('qrColBuyer');
 
   /* linha 1 (bandas) e 2 (sub-cabeçalhos) */
   const merges=[]; const r1=[], r2=[];
@@ -3582,6 +3820,7 @@ async function qrBuildXlsx(k, un){
       if(cd.code==='file') cell={ref,v:r.file||'',t:'s',s:S.text};
       else if(cd.code==='page') cell={ref,v:r.page==null?'':String(r.page),t:'s',s:S.center};
       else if(cd.code==='dup'){ const d = r.dup>=0 ? tp("qrDupOf",{n:r.dup+3,f:k[r.dup].file}) : ''; cell={ref,v:d,t:'s',s:d?S.dup:S.text}; }
+      else if(cd.code==='buyer'){ const d = qrBuyerTxt(r); cell={ref,v:d,t:'s',s:d?S.dup:S.text}; }
       else if(cd.code==='newname') cell={ref,v:qrNewName(r.f)||'',t:'s',s:S.text};
       else if(QRREG.test(cd.code)){
         const mm=cd.code.split(':'); const rv=qrRegionField(r.f,mm[0],+mm[1]); const raw=String(rv==null?'':rv).trim();
@@ -3684,7 +3923,7 @@ ${ctOverride}
 }
 
 async function qrExport(k, un){
-  qrMarkDups(k);
+  qrMarkDups(k); qrMarkBuyer(k);
   progOn(t("pvExp"));
   try{
     const blob = await qrBuildXlsx(k, un);
@@ -3778,9 +4017,10 @@ function pickOffice(acc){
 }
 function routeOffice(f){
   const n=f.name.toLowerCase();
+  if(f.size===0 && /\.(xlsx|xlsm|xls|csv|docx|doc)$/.test(n)){ toast(t("errVazio",{f:f.name}),"err"); return; }
   if(/\.(xlsx|xlsm|xls|csv)$/.test(n)) xlsToPdfDialog(f);
   else if(/\.docx$/.test(n)) docxToPdfDialog(f);
-  else if(/\.doc$/.test(n)) toast(t("errBad",{f:f.name}),"err");
+  else if(/\.doc$/.test(n)) toast(t("errDocOld",{f:f.name}),"err");
   else toast(t("errNoPdf"),"warn");
 }
 CONV = { incoming(files){
@@ -4065,7 +4305,7 @@ async function peDraw(refit){
   cx.fillStyle = "#fff"; cx.fillRect(0,0,cv.width,cv.height);
   PE.ctx = cx;
   if(PE.task){ try{ PE.task.cancel(); }catch(e){} }
-  PE.task = page.render({ canvasContext:cx, viewport:vp });
+  PE.task = page.render({ canvas:cv, canvasContext:cx, viewport:vp });
   try{ await PE.task.promise; }catch(e){}
   PE.task = null; PE.ctx = cx;
   $("peZl").textContent = Math.round(PE.scale*100)+" %";
@@ -4620,6 +4860,44 @@ async function drawEdits(out, pg, p, fcache){
 Object.assign(I18N.pt,{"privS": "Nada sai deste computador", "sideT": "O que queres fazer?", "sideS": "Escolhe uma tarefa, ou larga os ficheiros na folha.", "grpPages": "Páginas", "grpConv": "Converter", "grpInv": "Faturas", "grpTools": "Reduzir e marcar", "tOrg": "Juntar e organizar PDF", "tOrgS": "Rodar, reordenar, apagar e juntar páginas de vários PDF.", "tSpl": "Dividir PDF", "tSplS": "Por intervalos, a cada N páginas ou uma por ficheiro.", "tPe": "Editar texto de uma página", "tPeS": "Corrigir texto, tapar zonas, pôr assinatura ou imagem.", "peHint": "Abre um PDF e faz duplo clique na página que queres editar.", "addF": "Adicionar", "browse": "Escolher ficheiros", "selClr": "Tirar seleção", "emptyT": "Prepara os teus PDF sem os enviar para lado nenhum", "emptyS": "Larga os ficheiros nesta folha, ou escolhe primeiro o que queres fazer.", "dropT": "Larga aqui PDF, Excel ou Word", "dropS": "PDF para juntar, dividir, converter ou comprimir. Excel, CSV e Word para passar a PDF.", "needPdf": "Escolhe o PDF para esta ferramenta.", "tCmpS": "Reduz muito o tamanho: preto e branco para documentos, ou JPEG a cor.", "tQrS": "Lê o QR de muitas faturas: uma folha Excel e os ficheiros renomeados."});
 Object.assign(I18N.en,{"privS": "Nothing leaves this computer", "sideT": "What do you want to do?", "sideS": "Pick a task, or drop your files on the sheet.", "grpPages": "Pages", "grpConv": "Convert", "grpInv": "Invoices", "grpTools": "Shrink and mark", "tOrg": "Merge and arrange PDFs", "tOrgS": "Rotate, reorder, delete and merge pages from several PDFs.", "tSpl": "Split a PDF", "tSplS": "By ranges, every N pages or one page per file.", "tPe": "Edit text on a page", "tPeS": "Fix text, cover areas, add a signature or image.", "peHint": "Open a PDF and double-click the page you want to edit.", "addF": "Add", "browse": "Choose files", "selClr": "Clear selection", "emptyT": "Prepare your PDFs without sending them anywhere", "emptyS": "Drop your files on this sheet, or first choose what you want to do.", "dropT": "Drop PDF, Excel or Word here", "dropS": "PDFs to merge, split, convert or compress. Excel, CSV and Word to turn into PDF.", "needPdf": "Choose the PDF for this tool.", "tCmpS": "Shrinks a lot: black and white for documents, or colour JPEG.", "tQrS": "Reads the QR of many invoices: one Excel sheet and the files renamed."});
 Object.assign(I18N.es,{"privS": "Nada sale de este ordenador", "sideT": "¿Qué quieres hacer?", "sideS": "Elige una tarea, o suelta los ficheros en la hoja.", "grpPages": "Páginas", "grpConv": "Convertir", "grpInv": "Facturas", "grpTools": "Reducir y marcar", "tOrg": "Unir y organizar PDF", "tOrgS": "Girar, reordenar, borrar y unir páginas de varios PDF.", "tSpl": "Dividir PDF", "tSplS": "Por intervalos, cada N páginas o una por fichero.", "tPe": "Editar texto de una página", "tPeS": "Corregir texto, tapar zonas, poner firma o imagen.", "peHint": "Abre un PDF y haz doble clic en la página que quieres editar.", "addF": "Añadir", "browse": "Elegir ficheros", "selClr": "Quitar selección", "emptyT": "Prepara tus PDF sin enviarlos a ninguna parte", "emptyS": "Suelta los ficheros en esta hoja, o elige primero qué quieres hacer.", "dropT": "Suelta aquí PDF, Excel o Word", "dropS": "PDF para unir, dividir, convertir o comprimir. Excel, CSV y Word para pasar a PDF.", "needPdf": "Elige el PDF para esta herramienta.", "tCmpS": "Reduce mucho el tamaño: blanco y negro para documentos, o JPEG a color.", "tQrS": "Lee el QR de muchas facturas: una hoja Excel y los ficheros renombrados."});
+
+/* ---------------- 20c. textos: leitor ZXing, cancelar, adquirente, erros ---------------- */
+Object.assign(I18N.pt,{"qrLibs": "A preparar o leitor de códigos QR…", "qrCancel": "Cancelar", "qrCancelling": "A cancelar…", "qrPg": "página {p} de {n}", "qrCancelled": "<b>Leitura cancelada.</b> Ficaram lidos {a} de {n} ficheiros; os restantes não foram lidos.", "qrCancelled0": "<b>Leitura cancelada.</b> Não se leu nenhum ficheiro por inteiro; fica tudo como estava.", "qrColBuyer": "Outro adquirente", "qrBuyerOf": "Atenção — NIF {b}; nas outras faturas é {m}", "qrSumB": " <b>Atenção: {b} com NIF de adquirente diferente</b> (pode não ser deste cliente).", "qrR5": "Este PDF está protegido por palavra-passe: não o consigo abrir. Retira a proteção e tenta outra vez.", "qrR6": "Este ficheiro está vazio (0 bytes). Volta a descarregá-lo ou a digitalizá-lo.", "errVazio": "<b>«{f}» está vazio</b><br>O ficheiro tem 0 bytes. Volta a descarregá-lo ou a exportá-lo e tenta outra vez.", "errPwdO": "<b>«{f}» está protegido por palavra-passe</b><br>Abre-o no programa onde foi criado, retira a palavra-passe, guarda e tenta outra vez.", "errBadX": "<b>Não foi possível ler «{f}»</b><br>O ficheiro pode estar danificado ou não ser um Excel ou CSV válido.", "errBadW": "<b>Não foi possível ler «{f}»</b><br>O ficheiro pode estar danificado ou não ser um Word (.docx) válido.", "errDocOld": "<b>«{f}» é um Word antigo (.doc)</b><br>Abre-o no Word, guarda como .docx e tenta outra vez.", "errLib": "<b>Não consegui carregar o leitor de PDF.</b><br>Falta a pasta <b>vendor/pdfjs/</b> no site, ou a página foi aberta diretamente do disco. Recarrega a página; se continuar, confirma os ficheiros no repositório.", "errTitle": "Ocorreu um erro inesperado.", "errBody": "Os teus ficheiros não saíram do navegador. Recarrega a página e tenta outra vez. Se voltar a acontecer, guarda este texto:", "errClose": "Fechar"});
+Object.assign(I18N.en,{"qrLibs": "Getting the QR reader ready…", "qrCancel": "Cancel", "qrCancelling": "Cancelling…", "qrPg": "page {p} of {n}", "qrCancelled": "<b>Reading cancelled.</b> {a} of {n} files were read; the rest were not read.", "qrCancelled0": "<b>Reading cancelled.</b> No file was read in full; everything stays as it was.", "qrColBuyer": "Other buyer", "qrBuyerOf": "Warning — tax number {b}; the other invoices have {m}", "qrSumB": " <b>Warning: {b} with a different buyer tax number</b> (may not belong to this client).", "qrR5": "This PDF is password-protected: I cannot open it. Remove the protection and try again.", "qrR6": "This file is empty (0 bytes). Download or scan it again.", "errVazio": "<b>“{f}” is empty</b><br>The file has 0 bytes. Download or export it again and retry.", "errPwdO": "<b>“{f}” is password-protected</b><br>Open it in the program that created it, remove the password, save and try again.", "errBadX": "<b>Could not read “{f}”</b><br>The file may be damaged or not a valid Excel or CSV file.", "errBadW": "<b>Could not read “{f}”</b><br>The file may be damaged or not a valid Word (.docx) file.", "errDocOld": "<b>“{f}” is an old Word file (.doc)</b><br>Open it in Word, save it as .docx and try again.", "errLib": "<b>I could not load the PDF reader.</b><br>The <b>vendor/pdfjs/</b> folder is missing from the site, or the page was opened straight from disk. Reload the page; if it persists, check the files in the repository.", "errTitle": "An unexpected error occurred.", "errBody": "Your files did not leave the browser. Reload the page and try again. If it happens again, keep this text:", "errClose": "Close"});
+Object.assign(I18N.es,{"qrLibs": "Preparando el lector de códigos QR…", "qrCancel": "Cancelar", "qrCancelling": "Cancelando…", "qrPg": "página {p} de {n}", "qrCancelled": "<b>Lectura cancelada.</b> Se leyeron {a} de {n} ficheros; el resto no se leyó.", "qrCancelled0": "<b>Lectura cancelada.</b> No se leyó ningún fichero entero; todo queda como estaba.", "qrColBuyer": "Otro adquirente", "qrBuyerOf": "Atención — NIF {b}; en las demás facturas es {m}", "qrSumB": " <b>Atención: {b} con NIF de adquirente distinto</b> (puede no ser de este cliente).", "qrR5": "Este PDF está protegido con contraseña: no puedo abrirlo. Quita la protección e inténtalo otra vez.", "qrR6": "Este fichero está vacío (0 bytes). Vuelve a descargarlo o a escanearlo.", "errVazio": "<b>«{f}» está vacío</b><br>El fichero tiene 0 bytes. Vuelve a descargarlo o a exportarlo e inténtalo otra vez.", "errPwdO": "<b>«{f}» está protegido con contraseña</b><br>Ábrelo en el programa donde se creó, quita la contraseña, guarda e inténtalo otra vez.", "errBadX": "<b>No pude leer «{f}»</b><br>El fichero puede estar dañado o no ser un Excel o CSV válido.", "errBadW": "<b>No pude leer «{f}»</b><br>El fichero puede estar dañado o no ser un Word (.docx) válido.", "errDocOld": "<b>«{f}» es un Word antiguo (.doc)</b><br>Ábrelo en Word, guárdalo como .docx e inténtalo otra vez.", "errLib": "<b>No pude cargar el lector de PDF.</b><br>Falta la carpeta <b>vendor/pdfjs/</b> en el sitio, o la página se abrió directamente desde el disco. Recarga la página; si sigue, revisa los ficheros en el repositorio.", "errTitle": "Ha ocurrido un error inesperado.", "errBody": "Tus ficheros no han salido del navegador. Recarga la página e inténtalo de nuevo. Si vuelve a pasar, guarda este texto:", "errClose": "Cerrar"});
+/* ---- aviso geral de erro: nada falha em silêncio ---- */
+function avisoErro(titulo, corpo, detalhe){
+  try{
+    let b = document.getElementById("errbar");
+    if(!b){
+      b = document.createElement("div"); b.id = "errbar"; b.setAttribute("role","alert");
+      const x = document.createElement("button"); x.type = "button"; x.className = "errx"; x.setAttribute("aria-label", tp("errClose")); x.textContent = "×";
+      x.addEventListener("click", ()=>b.remove());
+      const tt = document.createElement("b"); tt.className = "errt";
+      const bd = document.createElement("div"); bd.className = "errb";
+      const dt = document.createElement("code"); dt.className = "errd";
+      b.appendChild(x); b.appendChild(tt); b.appendChild(bd); b.appendChild(dt);
+      document.body.appendChild(b);
+    }
+    b.querySelector(".errt").textContent = titulo || "";
+    b.querySelector(".errb").textContent = corpo || "";
+    const dt = b.querySelector(".errd"); dt.textContent = detalhe ? String(detalhe).slice(0,300) : ""; dt.style.display = detalhe ? "block" : "none";
+  }catch(e){}
+}
+window.avisoErro = avisoErro;
+(function(){
+  let n = 0;
+  const mostra = (m)=>{
+    m = String(m || "");
+    if(/ResizeObserver loop/i.test(m)) return;           /* aviso inofensivo do navegador */
+    if(/Rendering cancelled|RenderingCancelledException|AbortException/i.test(m)) return;   /* desenho de página interrompido de propósito */
+    if(++n > 3) return;                                  /* não encher o ecrã */
+    try{ progOff(); }catch(e){}
+    avisoErro(tp("errTitle"), tp("errBody"), m);
+  };
+  window.addEventListener("error", e=>{ if(e && (e.message || e.error)) mostra((e.error && e.error.message) || e.message); });
+  window.addEventListener("unhandledrejection", e=>{ const r = e && e.reason; mostra((r && r.message) || r); });
+})();
 
 (function init(){
   $("logo").src = (typeof LOGO!=="undefined") ? LOGO : "";
